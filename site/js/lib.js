@@ -67,7 +67,8 @@ export const result = m => m.won ? `${m.won} won ${m.res.replace(/^Tied, won/, "
 export function chart(node, draw) {
   let w = 0;
   const go = () => { const n = Math.floor(node.clientWidth); if (n && n !== w) { w = n; node.replaceChildren(draw(n)); } };
-  const ro = new ResizeObserver(go); ro.observe(node); go();
+  const ro = new ResizeObserver(() => requestAnimationFrame(go));   // next frame: drawing here would resize what is being measured
+  ro.observe(node); go();
   return () => { w = 0; go(); };
 }
 

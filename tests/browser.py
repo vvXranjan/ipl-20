@@ -25,6 +25,10 @@ WIDTHS = {"small phone": (320, 640), "phone": (390, 844), "phone on its side": (
 # Emulated: right screen, touch and browser engine, but not physical hardware.
 DEVICES = {"webkit": ["iPhone SE", "iPhone 15", "iPhone 15 Pro Max", "iPad (gen 7)"], "chromium": ["Pixel 7", "Galaxy S9+", "Galaxy Tab S4"]}.get(NAME, [])
 
+# Every chart has been redrawn for the width it now has.
+FITTED = """() => [...document.querySelectorAll('main svg[viewBox]')].every(s => !s.parentElement.clientWidth
+    || Math.abs(s.getAttribute('viewBox').split(' ')[2] - s.parentElement.clientWidth) <= 1)"""
+
 
 class Site(unittest.TestCase):
     @classmethod
@@ -73,7 +77,7 @@ class Site(unittest.TestCase):
         page = self.open(viewport={"width": 390, "height": 844})
         for p in PAGES:
             self.visit(page, p)
-            for w, h in ((844, 390), (320, 640), (1366, 768)): page.set_viewport_size({"width": w, "height": h}); page.wait_for_timeout(150)
+            for w, h in ((844, 390), (320, 640), (1366, 768)): page.set_viewport_size({"width": w, "height": h}); page.wait_for_function(FITTED)
             self.healthy(page, f"{p} after resizing")
 
     def test_every_team(self):
