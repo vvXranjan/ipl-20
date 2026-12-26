@@ -85,8 +85,11 @@ Every push runs these on GitHub Actions, and the site can deploy only if all of 
 | `tests/reproduce.py` | A rebuild from raw data gives the committed files, within a small tolerance for model outputs |
 | `tests/security.py` | Bad downloads, Content Security Policy, no text-to-code paths, no secrets, path traversal and malformed requests |
 | `tests/simulate.py` | Builds the whole site as it would look early in 2027, midway with an unknown team, and in 2028 |
-| `tests/browser.py` | Chromium, Firefox, WebKit (Safari's engine) and Edge, across Linux, macOS and Windows |
+| `tests/browser.py` | Chromium and Firefox on Linux and Windows, Edge on Windows, WebKit (Safari's engine) on Linux |
 | CodeQL | Static security analysis of the JavaScript, Python and workflow files |
+
+A separate workflow repeats the data, security and WebKit checks on a Mac. It does not block publishing, because GitHub's Mac
+machines are not always available.
 
 The browser suite covers six screen sizes, emulated iPhones, iPads and Android devices, every team, all ties, washouts and
 D/L matches, hostile URLs, tampered data, failed and dropped downloads, keyboard-only use and random clicking. Phones are

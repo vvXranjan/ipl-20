@@ -19,7 +19,6 @@ jobs:
           - { os: ubuntu-24.04, python: "3.9" }  # newest Ubuntu image that offers 3.9
           - { os: ubuntu-latest, python: "3.13" }
           - { os: windows-latest, python: "3.13" }
-          - { os: macos-latest, python: "3.13" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -55,7 +54,7 @@ jobs:
         include:
           - { os: ubuntu-latest, browser: chromium }
           - { os: ubuntu-latest, browser: firefox }
-          - { os: macos-latest, browser: webkit }
+          - { os: ubuntu-24.04, browser: webkit }    # Safari's engine; mac.yml repeats this on a Mac
           - { os: windows-latest, browser: chromium }
           - { os: windows-latest, browser: firefox }
           - { os: windows-latest, browser: msedge }
