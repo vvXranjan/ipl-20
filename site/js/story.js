@@ -5,7 +5,7 @@ const say = (e, ...l) => showTip(e.clientX, e.clientY, ...l);
 const line = m => [`${m.t1} ${score(m.scores[0])} v ${m.t2}${m.scores[1] ? " " + score(m.scores[1]) : ""}`, `${day(m.date)}, ${m.city}`, result(m)];
 
 function live(d, byId, node) {
-  const table = (head, rows) => h("table", null, h("thead", null, h("tr", null, head.map((t, i) => h("th", { class: i && "num" }, t)))), h("tbody", null, rows.map(r => h("tr", null, r.map((v, i) => h("td", { class: i && "num" }, v))))));
+  const table = (head, rows) => h("div", { class: "scroll" }, h("table", null, h("thead", null, h("tr", null, head.map((t, i) => h("th", { class: i && "num" }, t)))), h("tbody", null, rows.map(r => h("tr", null, r.map((v, i) => h("td", { class: i && "num" }, v)))))));
   const who = (r, m) => [h("a", { href: `players.html?a=${encodeURIComponent(r[0])}&m=${m}` }, r[1]), fmt(r[2])];
   node.append(h("section", { class: "band" }, h("div", { class: "in" }, h("h2", null, `IPL ${d.y} so far`),
     h("p", { class: "lede" }, `${d.matches} match${d.matches === 1 ? "" : "es"} in. New results are added daily, once Cricsheet publishes them.`),

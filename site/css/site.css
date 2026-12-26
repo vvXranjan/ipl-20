@@ -32,7 +32,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--teal);margin:0;curso
 .split{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:clamp(28px,5vw,80px);align-items:start}
 .split h1{font-size:clamp(33px,4vw,52px)}
 .split.flip{grid-template-columns:minmax(0,8fr) minmax(0,5fr)}
-.scroll{overflow-x:auto}
+.scroll{overflow-x:auto}.two>*,.split>*{min-width:0}h1{overflow-wrap:anywhere}
 table{border-collapse:collapse;width:100%;font-size:15px}th{text-align:left;font-weight:600;color:var(--mute);font-size:14px}td,th{padding:10px 12px 10px 0;border-bottom:1px solid var(--line)}.num{text-align:right}
 /* hero */
 .hero{margin-top:-1px;background:var(--field);color:var(--hot);padding-bottom:36px}
