@@ -1,3 +1,4 @@
+// Names of past and present teams. meta.json adds any team that joins later.
 export const TEAMS = {
   MI: "Mumbai Indians", KKR: "Kolkata Knight Riders", CSK: "Chennai Super Kings", RR: "Rajasthan Royals",
   RCB: "Royal Challengers Bengaluru", SRH: "Sunrisers Hyderabad", PBKS: "Punjab Kings", DC: "Delhi Capitals",
@@ -5,26 +6,33 @@ export const TEAMS = {
   GL: "Gujarat Lions", RPS: "Rising Pune Supergiant", KTK: "Kochi Tuskers Kerala",
 };
 const cache = new Map(), pause = ms => new Promise(r => setTimeout(r, ms));
-async function get(name) {
+async function get(name, tag) {
   const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 25000);
   try {
-    const r = await fetch(`data/${name}`, { signal: stop.signal });
+    const r = await fetch(`data/${name}${tag ? `?v=${tag}` : ""}`, { signal: stop.signal, cache: tag ? "default" : "no-cache" });
     if (!r.ok) throw new Error(`status ${r.status}`);
     return await (name.endsWith(".bin") ? r.arrayBuffer() : r.json());
   } finally { clearTimeout(timer); }
 }
-async function retry(name) {
+async function retry(name, tag) {
   for (let i = 0; ; i++) {
-    try { return await get(name); } catch (e) {
+    try { return await get(name, tag); } catch (e) {
       if (i === 2) throw new Error(`could not load ${name} (${e.message})`);
       await pause(300 * 3 ** i);
     }
   }
 }
-/** Fetch once and share. A failure is forgotten, so the next request tries again. */
+/** Fetch once and share. A failure is forgotten, so the next request tries again.
+    meta.json is always checked first, and its version keeps every other file from the same update. */
 export function load(name) {
-  if (!cache.has(name)) cache.set(name, retry(name).catch(e => { cache.delete(name); throw e; }));
+  if (!cache.has(name)) cache.set(name, (name === "meta.json" ? retry(name) : loadMeta().then(m => retry(name, m.source.slice(0, 12)))).catch(e => { cache.delete(name); throw e; }));
   return cache.get(name);
+}
+/** What the data covers: { seasons, completed, live, through, teams, active, source }. */
+export async function loadMeta() {
+  const m = await load("meta.json");
+  Object.keys(m.teams).forEach(t => { if (!Object.prototype.hasOwnProperty.call(TEAMS, t)) TEAMS[t] = m.teams[t]; });
+  return m;
 }
 export async function loadMatches() {
   const { cols, rows } = await load("matches.json");
@@ -81,8 +89,9 @@ $("#nav")?.append(
   h("nav", { "aria-label": "Main" }, [["index.html", "Story"], ["match.html", "Matches"], ["players.html", "Players"], ["team.html", "Teams"], ["model.html", "Model"]]
     .map(([u, t]) => h("a", { href: u, "aria-current": u === here && "page" }, t))));
 $("#foot")?.append(
-  h("p", null, "Ball-by-ball data from ", h("a", { href: "https://cricsheet.org" }, "Cricsheet"), ", used under the ", h("a", { href: "https://opendatacommons.org/licenses/by/1-0/" }, "Open Data Commons Attribution License"), ". Covers every IPL match with recorded play up to 31 May 2026."),
+  h("p", null, "Ball-by-ball data from ", h("a", { href: "https://cricsheet.org" }, "Cricsheet"), ", used under the ", h("a", { href: "https://opendatacommons.org/licenses/by/1-0/" }, "Open Data Commons Attribution License"), ". Covers every IPL match with recorded play", h("span", { id: "through" }), ". The site checks for new matches every day."),
   h("p", null, "An independent fan project. Not affiliated with the IPL, the BCCI or any franchise."));
+loadMeta().then(m => { if ($("#through")) $("#through").textContent = ` up to ${day(m.through)}`; }).catch(() => {});
 export function fail(e) {
   console.warn(e);
   ok();

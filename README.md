@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/vvXranjan/ipl-20/actions/workflows/ci.yml/badge.svg)](https://github.com/vvXranjan/ipl-20/actions/workflows/ci.yml)
 
-The Indian Premier League plays its twentieth season in 2027. This project turns the first nineteen into an interactive
-site: **1,243 matches and 295,732 recorded deliveries**, with a win-probability model built for the job and tested on
-seasons it had never seen.
+The Indian Premier League plays its twentieth season in 2027. This project turns every ball so far into an interactive
+site: **1,243 matches and 295,732 recorded deliveries** up to 31 May 2026, with a win-probability model built for the job
+and tested on seasons it had never seen. It is built to keep itself up to date as new seasons are played.
 
 ![Every ball of nineteen seasons as one picture](docs/story.jpg)
 
@@ -42,18 +42,35 @@ Each season from 2013 to 2026 was predicted using only earlier seasons (884 matc
 The 60-match rule was added after seeing 2024 to 2026 results, so those seasons are not a clean test; IPL 2027 will be.
 The model does not know who is batting, who has overs left, the pitch, the dew or team strength. D/L matches have no odds.
 
+## Staying up to date
+
+Nothing on the site is tied to nineteen seasons. A scheduled GitHub Actions job checks Cricsheet every day, and four times
+a day from March to June. When there are new matches it:
+
+1. refuses the download if it is broken or matches have gone missing,
+2. retrains the model and rebuilds every page, chart and rating,
+3. rewrites the text from the data, so a headline changes when the numbers stop supporting it,
+4. runs the tests, then publishes. If anything fails, the live site stays as it was.
+
+During a season the home page gains a section with the league table, latest results and leading players. A new season joins
+the season-by-season charts after 20 full first innings. New teams get a page automatically; a *renamed* team needs one
+line in `pipeline/load.py`, and the job prints a warning when it sees a name it does not know. This is not a live score:
+results appear after Cricsheet publishes them. The figures in this README are from the snapshot stored in this repository.
+
 ## Engineering
 
 Python does the analysis ahead of time and writes compact files. The site is plain HTML, CSS and JavaScript modules with
 hand-written SVG and canvas charts: no framework, no build step, no backend, no cookies and no tracking.
 
 ```
-data/ipl_json.zip    original Cricsheet archive
+data/ipl_json.zip    original Cricsheet archive (snapshot)
+pipeline/fetch.py    gets and checks the newest archive
 pipeline/load.py     one row per delivery, franchise and venue names merged
 pipeline/ballsim.py  the win-probability model
 pipeline/model.py    baselines and evaluation metrics
 pipeline/train.py    rolling evaluation, then odds for every past ball
 pipeline/build.py    ratings, forecast and site/data
+pipeline/copy_text.py  sentences and headlines written from the data
 site/                the static site
 serve.py             small local server
 tests/               the suites below
@@ -66,7 +83,8 @@ Every push runs these on GitHub Actions, and the site can deploy only if all of 
 | `tests/run.py` | Headline numbers, records and season tables, recomputed from raw files without using pipeline code |
 | `tests/model_test.py` | Rules the odds must obey over every reachable score, including scoring levels never seen |
 | `tests/reproduce.py` | A rebuild from raw data gives the committed files, within a small tolerance for model outputs |
-| `tests/security.py` | Content Security Policy, no text-to-code paths, no secrets, path traversal and malformed requests |
+| `tests/security.py` | Bad downloads, Content Security Policy, no text-to-code paths, no secrets, path traversal and malformed requests |
+| `tests/simulate.py` | Builds the whole site as it would look early in 2027, midway with an unknown team, and in 2028 |
 | `tests/browser.py` | Chromium, Firefox, WebKit (Safari's engine) and Edge, across Linux, macOS and Windows |
 | CodeQL | Static security analysis of the JavaScript, Python and workflow files |
 

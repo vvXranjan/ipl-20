@@ -42,4 +42,5 @@ class Rules(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    from report import Result
+    unittest.main(testRunner=unittest.TextTestRunner(resultclass=Result), warnings="ignore")

@@ -1,4 +1,4 @@
-import { $, h, s, load, loadMatches, TEAMS, chart, scale, path, pct, day, score, overs, result, fail, ok } from "./lib.js";
+import { $, h, s, load, loadMatches, loadMeta, TEAMS, chart, scale, path, pct, day, score, overs, result, fail, ok } from "./lib.js";
 
 let matches, M, balls, names, at = 0, timer, redraw = () => {}, token = 0;
 const year = m => +m.date.slice(0, 4);
@@ -94,10 +94,11 @@ function list() {
 (async () => {
 try {
   matches = await loadMatches();
-  const id = new URLSearchParams(location.search).get("id") || "1359487", m = matches.find(z => z.id === id);
-  $("#season").append(h("option", { value: "all" }, "All seasons"), ...Array.from({ length: 19 }, (_, i) => h("option", null, 2026 - i)));
-  $("#team").append(h("option", { value: "all" }, "All teams"), ...Object.entries(TEAMS).map(([k, v]) => h("option", { value: k }, v)));
-  $("#season").value = m ? year(m) : 2026;
+  const { seasons, live, teams } = await loadMeta(), last = seasons[seasons.length - 1];
+  const id = new URLSearchParams(location.search).get("id") || (live ? matches[matches.length - 1].id : "1359487"), m = matches.find(z => z.id === id);
+  $("#season").append(h("option", { value: "all" }, "All seasons"), ...[...seasons].reverse().map(y => h("option", null, y)));
+  $("#team").append(h("option", { value: "all" }, "All teams"), ...Object.keys(TEAMS).filter(k => teams[k]).map(k => h("option", { value: k }, TEAMS[k])));
+  $("#season").value = m ? year(m) : last;
   ["season", "team", "sort"].forEach(k => $(`#${k}`).addEventListener("change", list));
   $("#play").addEventListener("click", play); $("#scrub").addEventListener("input", e => { stop(); seek(+e.target.value); });
   list(); await show(id, false);

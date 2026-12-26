@@ -1,13 +1,15 @@
-import { $, h, s, load, loadMatches, TEAMS, chart, scale, path, fmt, day, score, result, showTip, hideTip, fail, ok } from "./lib.js";
+import { $, h, s, load, loadMatches, loadMeta, TEAMS, chart, scale, path, fmt, day, score, result, showTip, hideTip, fail, ok } from "./lib.js";
 
 // field, ink on it, and a mark colour that stays readable on the pale sections
-const LOOK = {
+const OWN = {
   CSK: ["#f7c600", "#1b1703", "#966c00"], MI: ["#04386b", "#ffffff", "#0b5aa8"], KKR: ["#351c5c", "#ffffff", "#5a359a"],
   RCB: ["#b5121b", "#ffffff", "#c4161f"], RR: ["#a8175f", "#ffffff", "#c61f72"], SRH: ["#ea6a24", "#200a02", "#bf420c"],
   GT: ["#16263f", "#ffffff", "#2b4a77"], DC: ["#17479e", "#ffffff", "#1d52b5"], PBKS: ["#7d0f2b", "#ffffff", "#a3183d"], LSG: ["#086478", "#ffffff", "#0a7087"],
   DCH: ["#3c4a5c", "#ffffff", "#4d6078"], RPS: ["#5b2a86", "#ffffff", "#6d389c"], GL: ["#a83c06", "#ffffff", "#b84208"], PWI: ["#256b7d", "#ffffff", "#256b7d"], KTK: ["#6a3d00", "#ffffff", "#804a00"],
 };
-const ACTIVE = ["CSK", "MI", "KKR", "RCB", "RR", "SRH", "GT", "DC", "PBKS", "LSG"];
+// A team that joins later gets the next of these until it is given its own.
+const SPARE = [["#1d5c3a", "#ffffff", "#24744a"], ["#4b4453", "#ffffff", "#6a6076"], ["#7a4a12", "#ffffff", "#8f5716"], ["#1f4e6b", "#ffffff", "#286488"]];
+let LOOK = {}, ACTIVE = [], LAST, LIVE;
 const NOTE = {
   CSK: "Suspended for 2016 and 2017.", RR: "Suspended for 2016 and 2017.", DC: "Played as Delhi Daredevils until 2018.", PBKS: "Played as Kings XI Punjab until 2020.",
   RCB: "Spelled Bangalore until 2023.", GT: "Joined in 2022.", LSG: "Joined in 2022.", SRH: "Joined in 2013, when Deccan Chargers left. They are separate franchises.",
@@ -22,7 +24,7 @@ let ALL;
 function profile(t) {
   const ms = ALL.filter(m => m.t1 === t || m.t2 === t), seasons = {};
   ms.forEach(m => (seasons[year(m)] = seasons[year(m)] || []).push(m));
-  const finish = Object.fromEntries(Object.entries(seasons).map(([y, x]) => { const f = x.find(m => m.stage === "Final"); return [y, f ? (f.won === t ? "Champions" : "Runners-up") : x.some(m => m.stage) ? "Playoffs" : "League stage"]; }));
+  const finish = Object.fromEntries(Object.entries(seasons).map(([y, x]) => { const f = x.find(m => m.stage === "Final"); return [y, f ? (f.won === t ? "Champions" : "Runners-up") : x.some(m => m.stage) ? "Playoffs" : +y === LIVE ? "In progress" : "League stage"]; }));
   let c = 0; const line = [];
   Object.entries(seasons).forEach(([y, x]) => x.forEach((m, j) => { c += m.won === t ? 1 : m.won ? -1 : 0; line.push({ m, x: +y + (j + 1) / x.length * .92, v: c }); }));
   return { t, ms, seasons, finish, line, rec: tally(ms, t), titles: Object.keys(finish).filter(y => finish[y] === "Champions") };
@@ -30,10 +32,10 @@ function profile(t) {
 
 /** Cumulative wins minus losses. Gaps between seasons stay flat; missed seasons are dashed. */
 function fortune(p, W, H, y, col, big) {
-  const L = big ? 38 : 0, x = scale(2008, 2027, L, W - (big ? 10 : 0)), root = s("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": `${TEAMS[p.t]}: wins minus losses over time, now ${p.line[p.line.length - 1].v}` });
+  const L = big ? 38 : 0, x = scale(2008, LAST + 1, L, W - (big ? 10 : 0)), root = s("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": `${TEAMS[p.t]}: wins minus losses over time, now ${p.line[p.line.length - 1].v}` });
   if (big) for (let v = Math.ceil(y.lo / 10) * 10; v <= y.hi; v += 10) v && root.append(s("line", { x1: L, x2: W, y1: y(v), y2: y(v), stroke: col, "stroke-opacity": .16 }), s("text", { x: 0, y: y(v) + 4 }, v > 0 ? `+${v}` : `−${-v}`));
   root.append(s("line", { x1: L, x2: W, y1: y(0), y2: y(0), stroke: col, "stroke-opacity": big ? .6 : .3 }));
-  if (big) { root.append(s("text", { x: 0, y: y(0) + 4 }, "Even")); for (let v = 2008; v < 2027; v += W < 600 ? 6 : 3) root.append(s("text", { x: x(v + .5), y: H - 4, "text-anchor": "middle" }, v)); }
+  if (big) { root.append(s("text", { x: 0, y: y(0) + 4 }, "Even")); for (let v = 2008; v <= LAST; v += W < 600 ? 6 : 3) root.append(s("text", { x: x(v + .5), y: H - 4, "text-anchor": "middle" }, v)); }
   let prev = null, seg = [];
   const flush = () => { if (seg.length) root.append(s("path", { d: path(seg), fill: "none", stroke: col, "stroke-width": big ? 3 : 2, "stroke-linejoin": "round", "stroke-linecap": "round" })); seg = []; };
   Object.entries(p.seasons).forEach(([yr]) => {
@@ -57,8 +59,8 @@ function overview() {
   const card = p => { const box = h("div"), a = h("a", { href: `team.html?t=${p.t}`, class: "tcard", style: `background:${LOOK[p.t][0]};color:${LOOK[p.t][1]};--ground:${LOOK[p.t][0]}` }, h("h3", null, TEAMS[p.t]), h("p", null, `${p.titles.length ? plural(p.titles.length, "title") + ". " : ""}Won ${p.rec.w} of ${p.rec.n}`), box);
     chart(box, W => fortune(p, W, 130, yscale(lo, hi, 130, 6), LOOK[p.t][1])); return a; };
   const by = (a, b) => b.titles.length - a.titles.length || share(b.rec) - share(a.rec);
-  $("#view").append(h("section", { class: "band", style: "padding-top:clamp(26px,3.4vw,52px)" }, h("div", { class: "in" }, h("h1", null, "Fifteen franchises and how they fared"),
-    h("p", { class: "lede" }, "Each line adds one for a win and takes one away for a loss, from 2008 to 2026, all on the same scale. Dots mark titles. Pick a team to open its page."),
+  $("#view").append(h("section", { class: "band", style: "padding-top:clamp(26px,3.4vw,52px)" }, h("div", { class: "in" }, h("h1", null, "Every franchise and how it fared"),
+    h("p", { class: "lede" }, `Each line adds one for a win and takes one away for a loss, from 2008 to ${LAST}, all on the same scale. Dots mark titles. Pick a team to open its page.`),
     h("div", { class: "tgrid" }, ps.filter(p => ACTIVE.includes(p.t)).sort(by).map(card)), h("h2", { style: "margin:72px 0 0" }, "No longer playing"), h("div", { class: "tgrid" }, ps.filter(p => !ACTIVE.includes(p.t)).sort(by).map(card)))));
 }
 
@@ -80,7 +82,7 @@ function rivalries(p, data) {
     btns.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.o === r.o)));
     const v = data.vs[r.o], best = r.ms.filter(m => m.swing != null).sort((a, b) => b.swing - a.swing)[0], ko = r.ms.filter(m => m.stage);
     detail.replaceChildren(h("h3", null, `Against ${TEAMS[r.o]}`), h("div", { class: "pair", style: "margin-top:14px" }, h("div", null, h("span", { class: "big" }, r.w), h("span", null, "won")), h("div", null, h("span", { class: "big", style: "color:var(--mute)" }, r.l), h("span", null, `lost${r.n - r.w - r.l ? `, ${r.n - r.w - r.l} no result` : ""}`))),
-      h("p", { style: "margin-top:22px" }, `Most runs: ${v.bat[0]}, ${fmt(v.bat[2])}. Most wickets: ${v.bowl[0]}, ${v.bowl[2]}.`),
+      h("p", { style: "margin-top:22px" }, [v?.bat && `Most runs: ${v.bat[0]}, ${fmt(v.bat[2])}.`, v?.bowl && `Most wickets: ${v.bowl[0]}, ${v.bowl[2]}.`].filter(Boolean).join(" ")),
       ko.length ? h("p", null, `Knockout meetings: ${ko.length}, ${p.t} won ${ko.filter(m => m.won === p.t).length}.`) : "",
       best ? h("p", null, "Most dramatic: ", h("a", { href: link(best) }, `${day(best.date)}, ${result(best)}`), ".") : "",
       h("h3", { style: "margin-top:26px;font-size:17px" }, "Latest meetings"),
@@ -111,12 +113,12 @@ function team(t, data) {
   document.body.classList.add("team"); document.title = `${TEAMS[t]} | Season Twenty`;
   const pic = h("div"), sel = h("select", { id: "pick", "aria-label": "Team", onchange: e => location.href = e.target.value ? `team.html?t=${e.target.value}` : "team.html" }, h("option", { value: "" }, "All teams"), Object.keys(LOOK).map(k => h("option", { value: k, selected: k === t }, TEAMS[k])));
   const finals = Object.values(p.finish).filter(x => x === "Champions" || x === "Runners-up").length, gone = p.rec.n - p.rec.w - p.rec.l;
-  const first = Math.max(2008, ys[0]), last = ACTIVE.includes(t) ? 2026 : ys[ys.length - 1];
+  const first = Math.max(2008, ys[0]), last = ACTIVE.includes(t) ? LAST : ys[ys.length - 1];
   $("#view").append(
     h("section", { class: "hero thero" }, h("div", { class: "top" }, h("h1", null, TEAMS[t]), h("div", null, sel)),
-      h("div", { class: "wide" }, h("p", { class: "lede", style: "margin:0 0 22px" }, `${p.titles.length ? `Champions in ${p.titles.join(", ").replace(/, (\d+)$/, " and $1")}. ` : finals ? `${plural(finals, "final")}, no title${ACTIVE.includes(t) ? " yet" : ""}. ` : "Never reached a final. "}Won ${p.rec.w}, lost ${p.rec.l}${gone ? `, ${gone} without a result` : ""}. ${NOTE[t] || ""}`), pic,
+      h("div", { class: "wide" }, h("p", { class: "lede", style: "margin:0 0 22px" }, `${p.titles.length ? `Champions in ${p.titles.join(", ").replace(/, (\d+)$/, " and $1")}. ` : finals ? `${plural(finals, "final")}, no title${ACTIVE.includes(t) ? " yet" : ""}. ` : "Never reached a final. "}Won ${p.rec.w}, lost ${p.rec.l}${gone ? `, ${gone} without a result` : ""}. ${NOTE[t] || (ys[0] > 2008 ? `Joined in ${ys[0]}.` : "")}`), pic,
         h("p", { class: "note" }, "Wins minus losses after every match. Super-over wins count as wins. Pick any point to replay that match."))),
-    h("section", { class: "band" }, h("div", { class: "in" }, h("h2", null, "Season by season"), h("div", { class: "yrs" }, Array.from({ length: last - first + 1 }, (_, i) => first + i).map(y => { const x = p.seasons[y]; if (!x) return h("div", { class: "off" }, h("span", null, y), h("small", null, "Did not play")); const r = tally(x, t), k = p.finish[y];
+    h("section", { class: "band" }, h("div", { class: "in" }, h("h2", null, "Season by season"), h("div", { class: "yrs" }, Array.from({ length: last - first + 1 }, (_, i) => first + i).map(y => { const x = p.seasons[y]; if (!x) return h("div", { class: "off" }, h("span", null, y), h("small", null, y === LIVE ? "Yet to play" : "Did not play")); const r = tally(x, t), k = p.finish[y];
       return h("a", { href: link(x.find(m => m.stage === "Final") || x[x.length - 1]), class: k === "Champions" ? "champ" : k === "Runners-up" ? "ru" : "" }, h("span", null, y), h("b", null, `${r.w}–${r.l}`), h("small", null, k)); })), h("p", { class: "note" }, "Wins and losses, playoffs included. Each season opens its last match."))),
     h("section", { class: "band", style: "padding-top:0" }, h("div", { class: "in" }, h("h2", null, "Best players"), h("p", { class: "lede" }, "Counted only while playing for this team. Switch the ranking to see who scored or saved more than an average player would have, and who moved the odds of winning most."), h("div", { class: "two", style: "margin-top:34px" }, players("bat", data.bat), players("bowl", data.bowl)))),
     rivalries(p, data), records(p));
@@ -126,6 +128,10 @@ function team(t, data) {
 (async () => {
 try {
   ALL = await loadMatches();
+  const meta = await loadMeta(), codes = Object.keys(meta.teams), known = Object.keys(OWN).filter(k => codes.includes(k));
+  LAST = meta.seasons[meta.seasons.length - 1]; LIVE = meta.live; ACTIVE = meta.active;
+  LOOK = Object.create(null); known.forEach(k => { LOOK[k] = OWN[k]; });
+  codes.filter(k => !known.includes(k)).forEach((k, i) => { LOOK[k] = SPARE[i % SPARE.length]; });
   const t = new URLSearchParams(location.search).get("t")?.toUpperCase();
   if (LOOK[t]) team(t, (await load("teams.json"))[t]); else overview();
   ok();

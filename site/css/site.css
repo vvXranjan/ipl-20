@@ -41,7 +41,8 @@ table{border-collapse:collapse;width:100%;font-size:15px}th{text-align:left;font
 .tap{position:relative;cursor:pointer}.tap canvas{display:block;width:100%;height:clamp(300px,50vh,560px);animation:wipe 1.5s cubic-bezier(.3,.1,.1,1)}
 @keyframes wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 .tap .cursor{position:absolute;top:0;bottom:0;left:0;width:2px;background:var(--hot);opacity:0;pointer-events:none}.tap:hover .cursor,.tap:focus-within .cursor{opacity:1}
-.years{position:relative;height:30px;font-size:13.5px;color:var(--rose)}.years span{position:absolute;top:7px;transform:translateX(-50%)}
+select{max-width:100%}
+.years{position:relative;overflow:hidden;height:30px;font-size:13.5px;color:var(--rose)}.years span{position:absolute;top:7px;transform:translateX(-50%)}
 .under{display:flex;justify-content:space-between;gap:16px 40px;flex-wrap:wrap;padding:12px max(5vw,18px) 0;align-items:center}
 /* heat */
 .heat{border-collapse:separate;border-spacing:2px;table-layout:fixed;font-size:13px;min-width:560px}.heat td,.heat th{padding:0;border:0;text-align:center;height:clamp(20px,1.95vw,27px);font-size:13px}.heat th[scope=row]{width:48px;text-align:left}.heat col:first-child{width:48px}

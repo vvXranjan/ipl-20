@@ -1,9 +1,10 @@
 """Static and server-level security checks. Standard library only: python3 tests/security.py"""
-import glob, http.client, os, re, sys, threading, unittest
+import glob, http.client, io, json, os, re, sys, threading, unittest, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-import serve
+sys.path.insert(0, os.path.join(ROOT, "pipeline"))
+import fetch, serve
 
 read = lambda f: open(f, encoding="utf-8").read()
 PAGES = [f for f in glob.glob(os.path.join(ROOT, "site", "*.html"))]
@@ -35,7 +36,7 @@ class Source(unittest.TestCase):
 
     def test_ci_actions_are_pinned(self):
         for f in glob.glob(os.path.join(ROOT, ".github", "workflows", "*.yml")):
-            for use in re.findall(r"uses:\s*(\S+)", read(f)): self.assertRegex(use, r"@[0-9a-f]{40}$", f)
+            for use in re.findall(r"uses:\s*(\S+)", read(f)): self.assertTrue(use.startswith("./") or re.search(r"@[0-9a-f]{40}$", use), (f, use))
 
     def test_no_secrets_or_personal_paths(self):
         bad = re.compile(r"/Users/\w|gh[pousr]_\w{20}|sk-[A-Za-z0-9-]{20}|AKIA[0-9A-Z]{16}|BEGIN [A-Z ]*PRIVATE KEY|[\w.]+@gmail\.com")
@@ -44,6 +45,26 @@ class Source(unittest.TestCase):
             for n in files:
                 if n.endswith((".py", ".js", ".html", ".css", ".md", ".yml", ".json", ".txt", ".command", ".bat")) and n != "security.py":
                     self.assertIsNone(bad.search(read(os.path.join(d, n))), n)
+
+
+class Download(unittest.TestCase):
+    """A bad download must never replace good data."""
+    GOOD = {"info": {"dates": ["2027-04-01"], "teams": ["A", "B"]}, "innings": []}
+
+    def pack(self, files):
+        b = io.BytesIO()
+        with zipfile.ZipFile(b, "w") as z:
+            for n, m in files.items(): z.writestr(n, m if isinstance(m, str) else json.dumps(m))
+        return b.getvalue()
+
+    def test_accepts_new_matches(self):
+        old = {f"{i}.json": self.GOOD for i in range(9)}; self.assertIsNone(fetch.accept(self.pack(old), self.pack({**old, "10.json": self.GOOD, "README.txt": "x"})))
+
+    def test_refuses_bad_archives(self):
+        old = {f"{i}.json": self.GOOD for i in range(9)}; ok = self.pack(old)
+        for n, bad in {"web page": b"<html>busy</html>", "empty": b"", "cut short": ok[:len(ok) // 2], "no matches": self.pack({}), "broken file": self.pack({**old, "10.json": "{"}), "odd path": self.pack({**old, "../x.json": self.GOOD}),
+                       "wrong shape": self.pack({**old, "10.json": {"info": {}}}), "one team": self.pack({**old, "10.json": {"info": {"dates": ["2027-04-01"], "teams": ["A"]}, "innings": []}})}.items():
+            with self.subTest(n): self.assertTrue(fetch.accept(ok, bad))
 
 
 class LocalServer(unittest.TestCase):
@@ -81,4 +102,5 @@ class LocalServer(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main(warnings="ignore")
+    from report import Result
+    unittest.main(testRunner=unittest.TextTestRunner(resultclass=Result), warnings="ignore")

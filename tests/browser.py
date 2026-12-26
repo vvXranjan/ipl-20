@@ -11,10 +11,12 @@ from playwright.sync_api import sync_playwright, expect
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 import serve
+from report import Result
 
 NAME = os.environ.get("BROWSER", "chromium")
 PAGES = ["index.html", "match.html", "players.html", "team.html", "model.html"]
-TEAMS = "CSK MI KKR RCB RR SRH GT DC PBKS LSG DCH RPS GL PWI KTK".split()
+META = json.load(open(os.path.join(ROOT, "site/data/meta.json"), encoding="utf-8"))
+TEAMS, YEARS = list(META["teams"]), META["seasons"]
 IDX = json.load(open(os.path.join(ROOT, "site/data/matches.json"), encoding="utf-8"))
 MATCH = [dict(zip(IDX["cols"], r)) for r in IDX["rows"]]
 HOSTILE = ["<img src=x onerror=window.pwned=1>", "\"><script>window.pwned=1</script>", "javascript:window.pwned=1", "__proto__", "constructor", "toString",
@@ -120,7 +122,7 @@ class Site(unittest.TestCase):
         kinds = {"server error": lambda r: r.fulfill(status=500, body="no"), "missing": lambda r: r.fulfill(status=404, body=""),
                  "offline": lambda r: r.abort(), "corrupt": lambda r: r.fulfill(status=200, content_type="application/json", body="{\"seasons\": [")}
         for n, how in kinds.items():
-            page = self.open(); page.route(re.compile(r"data/(story|matches|players|teams)\.json"), how)
+            page = self.open(); page.route(re.compile(r"data/(meta|story|matches|players|teams)\.json"), how)
             for p in PAGES[:3] + ["team.html?t=MI", "model.html"]:
                 with self.subTest(kind=n, page=p):
                     page.goto(self.base + p); expect(page.locator(".error")).to_contain_text("did not load", timeout=15000)
@@ -141,7 +143,7 @@ class Site(unittest.TestCase):
 
     def test_fast_clicking_ends_on_the_last_match(self):
         page = self.open(); self.visit(page, "match.html")
-        for y in range(2008, 2027, 2):
+        for y in YEARS[::2]:
             page.locator("#season").select_option(str(y)); page.locator("#list button").nth(5).click(no_wait_after=True)
         expect(page.locator("#list button").nth(5)).to_have_attribute("aria-current", "true", timeout=15000)
         want = page.locator("#list button").nth(5).inner_text(); self.assertIn(page.locator("#sides .big").first.inner_text(), want); self.healthy(page, "fast clicking")
@@ -154,7 +156,7 @@ class Site(unittest.TestCase):
                     for w in ("0", "9"):
                         for k, v in (("target", target), ("overs", overs), ("score", score), ("wkts", w)):
                             page.locator(f"#c-{k}").evaluate("(e, v) => { e.value = v; e.dispatchEvent(new Event('input')) }", v)
-                        self.assertRegex(page.locator("#calcline").inner_text(), r"^\d+ needed from \d+ balls, \d+ wickets? left: [<>]?\d+% in 2008, [<>]?\d+% in 2026$")
+                        self.assertRegex(page.locator("#calcline").inner_text(), r"^\d+ needed from \d+ balls, \d+ wickets? left: [<>]?\d+% in 2008, [<>]?\d+% in 20\d\d$")
         self.healthy(page, "calculator")
 
     def test_keyboard_only(self):
@@ -165,23 +167,25 @@ class Site(unittest.TestCase):
         for k in ("ArrowLeft", "Shift+ArrowLeft", "ArrowRight"): page.keyboard.press(k)
         expect(page.locator(".tip.on")).to_be_visible(); page.keyboard.press("Enter"); page.wait_for_url(re.compile(r"match\.html\?id=\d+")); self.errors.clear()
 
+    def poke(self, page, rng):
+        a = rng.random()
+        if a < .55:
+            els = page.locator("main button:visible, main select:visible, main input:visible"); n = els.count()
+            if n: els.nth(rng.randrange(n)).click(timeout=1500, force=True)
+        elif a < .7: page.keyboard.type(rng.choice(["kohli", "<b>", "🏏", "   ", "a" * 200, "\\"]))
+        elif a < .8: page.keyboard.press(rng.choice(["Enter", "Escape", "ArrowDown", "Tab", "End"]))
+        else: page.mouse.move(rng.randrange(1200), rng.randrange(700)); page.mouse.wheel(0, rng.randrange(-900, 900))
+
     def test_random_clicking(self):
         """A seeded monkey: clicks, types, scrolls and drags at random on every page."""
         rng = random.Random(20); page = self.open()
         for p in PAGES + ["team.html?t=RCB"]:
             self.visit(page, p); home = page.url.split("?")[0]
             for _ in range(60):
-                a = rng.random()
-                if a < .55:
-                    els = page.locator("main button:visible, main select:visible, main input:visible"); n = els.count()
-                    if not n: continue
-                    el = els.nth(rng.randrange(n))
-                    try: el.click(timeout=1500, force=True)
-                    except Exception as e:
-                        if "Timeout" not in type(e).__name__ and "detached" not in str(e) and "visible" not in str(e) and "viewport" not in str(e): raise
-                elif a < .7: page.keyboard.type(rng.choice(["kohli", "<b>", "🏏", "   ", "a" * 200, "\\"]))
-                elif a < .8: page.keyboard.press(rng.choice(["Enter", "Escape", "ArrowDown", "Tab", "End"]))
-                else: page.mouse.move(rng.randrange(1200), rng.randrange(700)); page.mouse.wheel(0, rng.randrange(-900, 900))
+                try: self.poke(page, rng)
+                except Exception as e:                 # a click on a link may leave the page halfway through the next step
+                    if not re.search(r"Timeout|detached|visible|viewport|navigation|context was destroyed", type(e).__name__ + str(e)): raise
+                page.wait_for_load_state()
                 if page.url.split("?")[0] != home: self.visit(page, p)
             page.keyboard.press("Escape"); self.assertEqual(self.errors, [], p); self.assertEqual(page.locator(".error").count(), 0, p)
 
@@ -196,16 +200,6 @@ class Site(unittest.TestCase):
 
     def test_page_is_quick(self):
         page = self.open(); t = time.time(); self.visit(page, "index.html"); self.assertLess(time.time() - t, 10)
-
-
-class Result(unittest.TextTestResult):
-    """Repeat each failure as a GitHub annotation so it can be read without opening the log."""
-    def note(self, test, err): print(f"::error title={NAME} {str(test).split(' ')[0]}::" + (str(test).split(") ", 1)[-1][:120] + " | " + str(err[1])[:700]).replace("%", "%25").replace("\n", "%0A"), flush=True)
-    def addFailure(self, t, e): super().addFailure(t, e); self.note(t, e)
-    def addError(self, t, e): super().addError(t, e); self.note(t, e)
-    def addSubTest(self, t, s, e):
-        super().addSubTest(t, s, e)
-        if e: self.note(s, e)
 
 
 if __name__ == "__main__":

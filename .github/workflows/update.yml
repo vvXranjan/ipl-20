@@ -1,0 +1,85 @@
+# Keeps the live site current. Fetches the newest match data, rebuilds everything from it, tests the
+# result and publishes it. If any step fails, the site that is already live stays as it is.
+name: Update the live site
+on:
+  schedule:
+    - cron: "23 4 * * *"            # every day
+    - cron: "23 10,16,22 * 3-6 *"   # four times a day in the months the IPL is usually played
+  workflow_dispatch:
+    inputs:
+      force: { type: boolean, default: true, description: Publish even if there are no new matches }
+  workflow_call:
+    inputs:
+      force: { type: boolean, default: true }
+permissions:
+  contents: read
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Fetch, rebuild and test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions: { contents: read, pages: read }
+    outputs:
+      publish: ${{ steps.check.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.9" }
+      - name: Is there anything to do?
+        id: check
+        env: { GH_TOKEN: "${{ github.token }}", FORCE: "${{ inputs.force }}" }
+        run: |
+          if ! url=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url 2>/dev/null); then
+            echo "::notice::Not published. Choose GitHub Actions under Settings, Pages, Source, then run this workflow again."; exit 0
+          fi
+          data=$(python pipeline/fetch.py); echo "Cricsheet against the copy in this repository: $data"
+          have=$(sha256sum data/ipl_json.zip | cut -d' ' -f1)
+          live=$(curl -sf --max-time 30 "${url%/}/data/meta.json?t=$GITHUB_RUN_ID" | python -c 'import json,sys; print(json.load(sys.stdin)["source"])' 2>/dev/null || true)
+          if [ "$FORCE" != "true" ] && [ "$have" = "$live" ]; then echo "The live site already has the latest matches."; exit 0; fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"; echo "data=$data" >> "$GITHUB_OUTPUT"
+      - name: Rebuild from the new matches
+        if: steps.check.outputs.data == 'changed'
+        env: { OMP_NUM_THREADS: "1" }
+        run: |
+          pip install -r pipeline/requirements.txt
+          python pipeline/train.py
+          python pipeline/build.py > build.log || { tail -30 build.log; exit 1; }
+          python tests/model_test.py
+      - name: Test the data
+        if: steps.check.outputs.publish
+        run: python tests/run.py && python tests/security.py
+      - if: steps.check.outputs.data == 'changed'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.13" }
+      - name: Open the rebuilt site in a browser
+        if: steps.check.outputs.data == 'changed'
+        run: |
+          pip install -r tests/requirements.txt
+          python -m playwright install --with-deps chromium
+          python tests/browser.py Site.test_every_page_at_every_width Site.test_every_team
+      - if: steps.check.outputs.publish
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with: { path: site }
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    if: needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: read, pages: write, id-token: write }
+    environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: Check the live site
+        env: { URL: "${{ steps.deploy.outputs.page_url }}" }
+        run: |
+          for p in "" match.html players.html team.html model.html js/lib.js data/meta.json data/story.json data/tapestry.bin; do
+            curl -sSf --retry 5 --retry-delay 5 --retry-all-errors -o /dev/null -w "%{http_code} $p\n" "$URL$p"
+          done

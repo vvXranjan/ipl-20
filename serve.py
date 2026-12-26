@@ -4,7 +4,7 @@ Used instead of `python -m http.server` because it sets JavaScript's file type i
 (Windows can get it wrong, which stops the page loading), adds security headers, never
 lists folders, and only answers this computer.
 """
-import argparse, functools, http.server, os, socketserver, threading, webbrowser
+import argparse, functools, http.server, os, socketserver, threading, urllib.parse, webbrowser
 
 SITE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "site")
 
@@ -21,6 +21,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
     def send_head(self):
+        if any(c in urllib.parse.unquote(self.path.split("?")[0]) for c in "\\:\0"):   # these mean something special in Windows paths
+            return self.send_error(404)
         try:
             return super().send_head()
         except (ValueError, OSError):          # for example a null byte in the address

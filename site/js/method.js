@@ -13,9 +13,6 @@ try {
   const nm = { sim: "Ball by ball (used here)", sim_free: "Ball by ball, no 60-match rule", logit: "Logistic regression", gbm: "Boosted trees", constant: "Constant guess" };
   $("#metrics").append(h("thead", null, h("tr", null, h("th", null, "Model"), h("th", null, "Phase"), ["Log loss", "Brier score", "Calibration gap", "Accuracy"].map(t => h("th", { class: "num" }, t)))),
     h("tbody", null, [0, 1].flatMap(i => Object.keys(nm).map(k => { const r = metrics[i][k]; return h("tr", null, h("td", null, k === "sim" ? h("b", null, nm[k]) : nm[k]), h("td", null, lab[i]), [r.logloss.toFixed(3), r.brier.toFixed(3), `${(r.ece * 100).toFixed(1)} pts`, `${Math.round(r.acc * 100)}%`].map(v => h("td", { class: "num" }, v))); }))));
-  const [a, b] = [0, 1].map(i => metrics[i].sim.vsLogit), real = v => v[2] < 0;
-  $("#margin").textContent = `Against ${fmt(metrics[1].sim.matches)} matches, the ball-by-ball model has the lowest log loss in both innings. ` + (real(a) && real(b) ? "Its lead over logistic regression holds up when matches are resampled."
-    : real(b) ? "Its lead over logistic regression holds up when matches are resampled for chases, but for first innings it could be chance." : "But its lead over plain logistic regression is small enough to be chance. The case for it is that it also gives sensible odds in rare situations.");
   ok();
 } catch (e) { fail(e); }
 })();

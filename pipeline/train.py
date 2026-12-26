@@ -1,6 +1,6 @@
 """Evaluate, choose and cross-fit the win-probability model. Writes data/cache.pkl.
 
-Evaluation is rolling: each season from 2013 to 2026 is predicted by models that
+Evaluation is rolling: each season from 2013 on is predicted by models that
 have only seen earlier seasons, the way the model would have been used at the time.
 """
 import os, pickle, time
@@ -42,8 +42,12 @@ def fold(y):
 
 
 if __name__ == "__main__":
-    with ProcessPoolExecutor(min(5, os.cpu_count() or 1), mp_context=get_context("spawn")) as ex:
-        res = list(ex.map(forward, range(2013, 2027)))
+    for t in L.NEW: print(f"::warning title=New team name::{t} is not in FRANCHISE in pipeline/load.py, so it gets its own page. If this is a renamed team, add it there.")
+    # A season joins the test once ten of its matches have a result the model can be scored on.
+    n_scored = {int(y): len(np.unique(mm[(S == y) & scored])) for y in np.unique(S)}
+    tested = [y for y in n_scored if y >= 2013 and n_scored[y] >= 10]
+    with ProcessPoolExecutor(min(int(os.environ.get("WORKERS", 5)), os.cpu_count() or 1), mp_context=get_context("spawn")) as ex:
+        res = list(ex.map(forward, tested))
         print("rolled", round(time.time() - t0, 1), "s")
         wp = np.full(len(mm), np.nan)
         for y, p in ex.map(fold, np.unique(S)): wp[S == y] = p[S == y]
@@ -55,8 +59,8 @@ if __name__ == "__main__":
         for nm, r in metrics[i].items():
             ll = M.logloss(y_all[ix][q], P[nm][q]); s = S[ix][q]
             r["bySeason"] = {int(y): round(float(ll[s == y].mean()), 4) for y in np.unique(s)}
-            late, tail = s >= 2024, D["w0"][ix][q] >= 8
-            print("chase" if i else "first", f"{nm:9}", *(f"{k} {r[k]:.4f}" for k in ("logloss", "brier", "acc", "ece")), f"| 2024-26 {ll[late].mean():.4f} | 8+ down {ll[tail].mean():.4f}")
+            late, tail = s >= tested[-3], D["w0"][ix][q] >= 8
+            print("chase" if i else "first", f"{nm:9}", *(f"{k} {r[k]:.4f}" for k in ("logloss", "brier", "acc", "ece")), f"| last 3 seasons {ll[late].mean():.4f} | 8+ down {ll[tail].mean():.4f}")
         # Is the margin over logistic regression real? Resample whole matches.
         y, k = y_all[ix][q], mm[ix][q]; d = M.logloss(y, P["sim"][q]) - M.logloss(y, P["logit"][q])
         _, g = np.unique(k, return_inverse=True); n, t = np.bincount(g), np.bincount(g, d)
@@ -67,4 +71,4 @@ if __name__ == "__main__":
     print("cross-fitted", round(time.time() - t0, 1), "s, missing", int(np.isnan(wp[usable[mm]]).sum()))
     slim = B.BallModel.__new__(B.BallModel); slim.coef, slim.cal = final.coef, final.cal
     with open(os.path.join(L.ROOT, "data", "cache.pkl"), "wb") as f:
-        pickle.dump(dict(matches=matches, D=D, names=names, env=env, par=par, wp=wp, metrics=metrics, final=slim, usable=usable), f)
+        pickle.dump(dict(matches=matches, D=D, names=names, env=env, par=par, wp=wp, metrics=metrics, final=slim, usable=usable, teams=(L.FRANCHISE, L.NAMES)), f)

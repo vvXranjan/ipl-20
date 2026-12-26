@@ -1,15 +1,20 @@
 """Turn the cached deliveries and win probabilities into the files the site reads."""
-import json, os, pickle
+import hashlib, json, os, pickle
 from collections import defaultdict
 import numpy as np
-import load as L, model as M
+import load as L, model as M, copy_text
 
 C = pickle.load(open(os.path.join(L.ROOT, "data", "cache.pkl"), "rb"))
 matches, D, names, wp, env = C["matches"], C["D"], C["names"], C["wp"], C["env"]
 OUT = os.path.join(L.ROOT, "site", "data")
-F = L.FRANCHISE
+F, TEAM_NAMES = C["teams"]
 SE, mm = D["season"], D["m"]
-SEASONS = list(range(2008, 2027))
+SEASONS = [int(y) for y in np.unique(SE)]
+# A season is over once its final is played, or once a later season has begun.
+final_of = {m["season"]: m for m in matches if m["stage"] == "Final"}
+DONE = [y for y in SEASONS if y in final_of or y < SEASONS[-1]]
+LIVE = SEASONS[-1] if SEASONS[-1] not in DONE else None
+MIN_MATCHES = 20      # a season joins the season-by-season charts after this many full first innings
 legal, faced = ~D["wide"] & ~D["nb"], ~D["wide"]
 six, four = (D["r"] == 6) & D["boundary"], (D["r"] == 4) & D["boundary"]
 start = np.searchsorted(mm, np.arange(len(matches) + 1))
@@ -179,12 +184,13 @@ def best(who, q, line, cols, n):
     rows = {k: line(q[z]) for k, z in groups(D[who][q]).items()}
     keep = {k for c in cols for k in sorted(rows, key=lambda k: (-rows[k][c], k))[:n]}
     return [[k, names[k]] + rows[k] for k in sorted(keep, key=lambda k: (-rows[k][1], k))]
+first = lambda rows: rows[0][1:4] if rows else None    # a washout can end before one side bats
 teams = {}
-for t in sorted(set(F.values())):
+for t in sorted(set(team_bat) | set(team_bowl)):
     b, w = np.where(team_bat == t)[0], np.where(team_bowl == t)[0]
     teams[t] = dict(bat=best("bat", b, bat_line, (1, 4, 5), 8), bowl=best("bowl", w, bowl_line, (1, 4, 5), 8),
-                    vs={o: dict(bat=best("bat", b[team_bowl[b] == o], bat_line, (1,), 1)[0][1:4], bowl=best("bowl", w[team_bat[w] == o], bowl_line, (1,), 1)[0][1:4])
-                        for o in np.unique(team_bowl[b])})
+                    vs={str(o): dict(bat=first(best("bat", b[team_bowl[b] == o], bat_line, (1,), 1)), bowl=first(best("bowl", w[team_bat[w] == o], bowl_line, (1,), 1)))
+                        for o in sorted(set(team_bowl[b]) | set(team_bat[w]))})
 dump("teams.json", teams)
 
 # ---------- story ----------
@@ -192,17 +198,19 @@ seasons = []
 nth = np.zeros(len(mm), int); cnt = defaultdict(int)
 for j in np.where(faced)[0]:
     k = (mm[j], D["inn"][j], D["bat"][j]); cnt[k] += 1; nth[j] = cnt[k]
+sr5 = {}
 for y in SEASONS:
     q = SE == y; ms = [m for m in matches if m["season"] == y]
     full = [m["scores"][0][0] for m in ms if m["max_balls"] == 120 and not m["dls"] and m["result"] != "no result"]
     dec = [m for m in ms if m["winner"] and not m["dls"]]
     inns = [s for m in ms for s in m["scores"]]
-    fin = [m for m in ms if m["stage"] == "Final"][0]
-    champ = fin["winner"]; ru = fin["t2"] if champ == fin["t1"] else fin["t1"]
+    if y == LIVE and len(full) < MIN_MATCHES: continue
+    fin = final_of.get(y); champ = fin and (fin["winner"] or fin["eliminator"]); ru = champ and (fin["t2"] if champ == fin["t1"] else fin["t1"])
+    sr5[y] = float(100 * D["r"][q & faced & (nth <= 5)].mean())
     best_b = max(((sum(1 for _ in [0]), P[k]["bat"][y][1], k) for k in P if y in P[k]["bat"]), key=lambda t: t[1])
     best_w = max(((P[k]["bowl"][y][3], -P[k]["bowl"][y][2], k) for k in P if y in P[k]["bowl"]))
     seasons.append(dict(
-        y=y, matches=len(ms), rpo=round(float(D["tot"][q].sum() / legal[q].sum() * 6), 2), first=round(float(np.mean(full)), 1),
+        y=y, done=y in DONE, matches=len(ms), rpo=round(float(D["tot"][q].sum() / legal[q].sum() * 6), 2), first=round(float(np.mean(full)), 1),
         median=float(np.median(full)), p200=round(100 * np.mean([s[0] >= 200 for s in inns]), 1), n200=int(sum(s[0] >= 200 for s in inns)),
         sixes=int(six[q].sum()), fours=int(four[q].sum()), bps=round(float((q & faced).sum() / six[q].sum()), 1),
         dot=round(float(100 * (D["tot"][q & legal] == 0).mean()), 1),
@@ -210,10 +218,10 @@ for y in SEASONS:
         field=round(100 * np.mean([m["toss_dec"] == "field" for m in ms]), 1),
         overs=[round(float(D["tot"][q & (D["over"] == o)].sum() / legal[q & (D["over"] == o)].sum() * 6), 2) for o in range(20)],
         settle=[round(float(100 * D["r"][q & faced & (nth > a) & (nth <= a + 5)].mean()), 1) for a in range(0, 40, 5)],
-        champion=F[champ], runnerup=F[ru], final=fin["id"], championName=champ,
+        champion=F.get(champ), runnerup=F.get(ru), final=(fin or ms[-1])["id"], championName=champ,
         cap=[names[best_b[2]], best_b[1]], wkts=[names[best_w[2]], best_w[0]]))
 
-y0 = np.array([s["first"] for s in seasons])
+y0 = np.array([s["first"] for s in seasons if s["done"]])      # forecast from finished seasons only
 def fc(h):
     t = np.arange(5); b, a = np.polyfit(t, h[-5:], 1)
     return dict(last=h[-1], trend=a + b * 5, half=h[-1] + b / 2)
@@ -222,7 +230,7 @@ for n in range(5, len(y0)):
     for k, v in fc(y0[:n]).items(): back[k].append(float(y0[n] - v))
 mae = {k: round(float(np.mean(np.abs(v))), 1) for k, v in back.items()}
 pick = min(mae, key=mae.get); mid = float(fc(y0)[pick]); rmse = float(np.sqrt(np.mean(np.square(back[pick]))))
-forecast = dict(method=pick, mid=round(mid), lo=round(mid - 1.28 * rmse), hi=round(mid + 1.28 * rmse), mae=mae, n=len(back[pick]),
+forecast = dict(y=DONE[-1] + 1, number=len(DONE) + 1, method=pick, mid=round(mid), lo=round(mid - 1.28 * rmse), hi=round(mid + 1.28 * rmse), mae=mae, n=len(back[pick]),
                 all={k: round(float(v), 1) for k, v in fc(y0).items()})
 
 dec = [m for m in matches if m["winner"] and not m["dls"]]
@@ -261,7 +269,28 @@ story["volume"] = [dict(n=names[k], runs=int(sum(v[1] for v in P[k]["bat"].value
 def defend(lo, hi):
     xs = [m["winner"] == m["t1"] for m in dec if lo <= m["season"] <= hi and m["max_balls"] == 120 and 180 <= m["scores"][0][0] < 200]
     return rate(xs)
-story["defend180"] = dict(early=defend(2008, 2022), late=defend(2023, 2026))
+story["defend180"] = dict(early=defend(2008, 2022), late=defend(2023, 9999))
+if LIVE:
+    ms = [m for m in matches if m["season"] == LIVE]; tab = defaultdict(lambda: [0, 0, 0])
+    for m in ms:
+        won = m["winner"] or m["eliminator"]
+        for t in (m["t1"], m["t2"]):
+            if not m["stage"]: tab[F[t]][2 if won is None else 0 if won == t else 1] += 1
+    lead = lambda side, col: [[k, names[k], P[k][side][LIVE][col]] for k in sorted((k for k in P if LIVE in P[k][side]), key=lambda k: (-P[k][side][LIVE][col], k))[:5]]
+    story["live"] = dict(y=LIVE, number=len(DONE) + 1, matches=len(ms), latest=[m["id"] for m in ms[-6:]][::-1],
+                         table=[[t] + v + [2 * v[0] + v[2]] for t, v in sorted(tab.items(), key=lambda kv: (-(2 * kv[1][0] + kv[1][2]), -kv[1][0], kv[0]))],
+                         runs=lead("bat", 1), wkts=lead("bowl", 3))
+with open(L.ARCHIVE, "rb") as f: source = hashlib.sha256(f.read()).hexdigest()
+latest_full = [y for y in DONE if y == DONE[-1]] + ([LIVE] if LIVE else [])
+active = sorted({F[t] for m in matches if m["season"] in latest_full for t in (m["t1"], m["t2"])})
+meta = dict(seasons=SEASONS, completed=len(DONE), live=LIVE, through=matches[-1]["date"], matches=len(matches), source=source,
+            teams={t: TEAM_NAMES[t] for t in teams}, active=active)
+dump("meta.json", meta)
+titles = defaultdict(int)
+for y in DONE:
+    c = final_of.get(y) and (final_of[y]["winner"] or final_of[y]["eliminator"])
+    if c: titles[TEAM_NAMES[F[c]]] += 1
+copy_text.render(copy_text.write(story, meta, dict(sr5=sr5, titles=titles, nameOf=TEAM_NAMES)), os.path.join(L.ROOT, "site"))
 dump("story.json", story)
 # Chase odds for the calculator: [season][overs gone][wickets down][runs needed], in steps of 0.4%.
 T = np.stack([C["final"].chase_table(s["first"]) for s in seasons])
@@ -271,7 +300,7 @@ if __name__ == "__main__":
     print(story["volume"], story["defend180"])
     print(forecast, toss, sep="\n")
     for k, v in story["boards"].items(): print(k, [(r["n"], r["v"][{"runs":1,"true":6,"batWpa":7,"wkts":3,"saved":5,"bowlWpa":7}[k]]) for r in v])
-    for t in (161, 181, 201, 221): print("chase", t, {s["y"]: round(float(T[i, 0, 0, t - 1]), 2) for i, s in enumerate(seasons) if s["y"] % 6 == 4 or i in (0, 1, 18)})
+    for t in (161, 181, 201, 221): print("chase", t, {s["y"]: round(float(T[i, 0, 0, t - 1]), 2) for i, s in enumerate(seasons) if s["y"] % 6 == 4 or i in (0, 1, len(seasons) - 1)})
     print(story["comebacks"], [min(line[c]) for c in line])
     print([(s["y"], s["cap"], s["wkts"]) for s in seasons])
     for n in ("V Kohli", "JJ Bumrah", "SP Narine", "AD Russell"):

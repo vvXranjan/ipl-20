@@ -25,6 +25,9 @@ VENUE_ALIAS = {
     "Andhra Cricket Association-Visakhapatnam District Cricket Association Stadium": "ACA-VDCA Stadium",
     "Maharaja Yadavindra Singh International Cricket Stadium": "Mullanpur Stadium",
 }
+CURRENT = {"RCB": "Royal Challengers Bengaluru", "PBKS": "Punjab Kings", "DC": "Delhi Capitals", "RPS": "Rising Pune Supergiant"}
+NAMES = {code: CURRENT.get(code, name) for name, code in FRANCHISE.items()}
+NEW = []
 NOT_A_DISMISSAL = {"retired hurt"}
 NOT_BOWLERS = {"run out", "retired hurt", "retired out", "obstructing the field"}
 
@@ -36,12 +39,26 @@ def venue_name(v):
     return v.split(",")[0]
 
 
+def register(team):
+    """A name not seen before becomes a new franchise, so a new team never stops an update.
+
+    A renamed team would look new too, so train.py prints a warning: add the new name to FRANCHISE."""
+    if team in FRANCHISE: return
+    words = [w for w in team.split() if w[0].isalnum()]
+    base = "".join(w[0] for w in words).upper() if len(words) > 1 else team[:3].upper()
+    base = "".join(c for c in base if c.isascii() and c.isalnum()) or "NEW"
+    code, k = base, 2
+    while code in NAMES: code, k = f"{base}{k}", k + 1
+    FRANCHISE[team] = code; NAMES[code] = team; NEW.append(team)
+
+
 def load():
     raw = []
     with zipfile.ZipFile(ARCHIVE) as z:          # read in place; nothing is unpacked to disk
         for n in z.namelist():
             if n.endswith(".json"):
-                raw.append((n[:-5], json.loads(z.read(n))))
+                m = json.loads(z.read(n))
+                if any(o["deliveries"] for x in m.get("innings", []) for o in x.get("overs", [])): raw.append((n[:-5], m))
     raw.sort(key=lambda t: (t[1]["info"]["dates"][0], t[1]["info"].get("event", {}).get("match_number", 999), int(t[0])))
 
     matches, rows, names = [], [], {}
@@ -49,6 +66,7 @@ def load():
         i, out = m["info"], m["info"]["outcome"]
         reg = i["registry"]["people"]
         teams = i["teams"]
+        for t in teams: register(t)
         inns = [x for x in m["innings"] if not x.get("super_over")]
         first = inns[0]["team"]
         second = [t for t in teams if t != first][0]
@@ -66,6 +84,7 @@ def load():
             max_balls=max_balls, target=target.get("runs"), scores=[],
         )
         for inn_no, inn in enumerate(inns[:2]):
+            if not inn.get("overs"): continue
             score = wk = legal = 0
             for o in inn["overs"]:
                 for b in o["deliveries"]:

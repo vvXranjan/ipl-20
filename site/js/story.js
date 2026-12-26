@@ -1,10 +1,21 @@
-import { $, h, s, load, loadMatches, chart, scale, path, fmt, pct, day, score, result, showTip, hideTip, fail, ok, part } from "./lib.js";
+import { $, h, s, load, loadMatches, loadMeta, TEAMS, chart, scale, path, fmt, pct, day, score, result, showTip, hideTip, fail, ok, part } from "./lib.js";
 
 const open = id => location.href = `match.html?id=${id}`;
 const say = (e, ...l) => showTip(e.clientX, e.clientY, ...l);
 const line = m => [`${m.t1} ${score(m.scores[0])} v ${m.t2}${m.scores[1] ? " " + score(m.scores[1]) : ""}`, `${day(m.date)}, ${m.city}`, result(m)];
 
-function tapestry(bytes, matches) {
+function live(d, byId, node) {
+  const table = (head, rows) => h("table", null, h("thead", null, h("tr", null, head.map((t, i) => h("th", { class: i && "num" }, t)))), h("tbody", null, rows.map(r => h("tr", null, r.map((v, i) => h("td", { class: i && "num" }, v))))));
+  const who = (r, m) => [h("a", { href: `players.html?a=${encodeURIComponent(r[0])}&m=${m}` }, r[1]), fmt(r[2])];
+  node.append(h("section", { class: "band" }, h("div", { class: "in" }, h("h2", null, `IPL ${d.y} so far`),
+    h("p", { class: "lede" }, `${d.matches} match${d.matches === 1 ? "" : "es"} in. New results are added daily, once Cricsheet publishes them.`),
+    h("div", { class: "two", style: "margin-top:34px" },
+      h("div", null, h("h3", null, "League table"), table(["Team", "Won", "Lost", "N/R", "Points"], d.table.map(r => [h("a", { href: `team.html?t=${r[0]}` }, TEAMS[r[0]]), ...r.slice(1)])), h("p", { class: "note" }, "League matches only. Teams level on points are listed by wins, not by net run rate.")),
+      h("div", null, h("h3", null, "Latest results"), h("div", { class: "latest" }, d.latest.map(id => byId[id]).map(m => h("a", { href: `match.html?id=${m.id}` }, h("b", null, m.won || "N/R"), h("span", null, line(m)[0], h("small", null, `${m.stage ? m.stage + ", " : ""}${day(m.date)}. ${result(m)}`))))))),
+    h("div", { class: "two", style: "margin-top:44px" }, h("div", null, h("h3", null, "Most runs"), table(["Batter", "Runs"], d.runs.map(r => who(r, "bat")))), h("div", null, h("h3", null, "Most wickets"), table(["Bowler", "Wickets"], d.wkts.map(r => who(r, "bowl"))))))));
+}
+
+function tapestry(bytes, matches, years) {
   const N = matches.length, canvas = $("#tap canvas"), cursor = $("#tap .cursor"), ctx = canvas.getContext("2d");
   const kinds = [["Sixes", 5, "#fff6ef"], ["Every outcome", null], ["Fours", 4, "#f0806f"], ["Wickets", 6, "#58e6d2"], ["Dot balls", 1, "#b5485a"]];
   const base = ["#430b17", "#571221", "#741d2e", "#8f2a3b", "#e26f60", "#fff6ef", "#58e6d2"];
@@ -33,10 +44,12 @@ function tapestry(bytes, matches) {
     const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
     if (d) { e.preventDefault(); show(at + d * (e.shiftKey ? 20 : 1)); } else if (e.key === "Enter") open(matches[at].id);
   });
-  for (let y = 2008; y <= 2026; y++) {
+  const every = Math.ceil(years.length / 7);
+  years.forEach((y, i) => {
     const a = matches.findIndex(m => +m.date.slice(0, 4) === y), n = matches.filter(m => +m.date.slice(0, 4) === y).length;
-    $("#years").append(h("span", { style: `left:${(a + n / 2) / N * 100}%`, class: (y - 2008) % 3 && "hide-s" }, innerWidth < 1000 ? `’${String(y).slice(2)}` : y));
-  }
+    if (n < N / years.length / 3) return;      // no room for a label until the season is under way
+    $("#years").append(h("span", { style: `left:${(a + n / 2) / N * 100}%`, class: i % every && "hide-s" }, innerWidth < 1000 || years.length > 22 ? `’${String(y).slice(2)}` : y));
+  });
 }
 
 function heat(seasons) {
@@ -59,21 +72,23 @@ function heat(seasons) {
     h("thead", null, h("tr", null, h("td"), first.map((_, i) => h("th", { scope: "col" }, i + 1)))),
     h("tbody", null, seasons.map(x => h("tr", null, h("th", { scope: "row" }, x.y), x.overs.map((v, o) =>
       cells[`${x.y}-${o}`] = h("td", { style: `background:${color(v)}`, onpointerenter: () => pick(x.y, o), onclick: () => pick(x.y, o) }, v.toFixed(1)))))));
-  pick(2026, 1);
+  pick(seasons[seasons.length - 1].y, 1);
 }
 
 function totals(seasons, matches) {
+  const n = seasons.length, end = seasons[n - 1];
+  matches = matches.filter(m => +m.date.slice(0, 4) <= end.y);
   const pts = matches.filter(m => m.maxBalls === 120 && !m.res.includes("D/L") && m.res !== "No result").map((m, i) => ({ m, y: +m.date.slice(0, 4), v: m.scores[0][0], j: ((i * 0.618) % 1) - .5, w: m.won === m.t1 && !m.res.startsWith("Tied") }));
   chart($("#totals"), W => {
-    const H = W < 600 ? 380 : 500, L = 34, step = (W - L) / 19, y = scale(40, 295, H - 30, 8), x = p => L + (p.y - 2008 + .5 + p.j * .68) * step, r = W < 600 ? 1.9 : 3.2;
-    const root = s("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": "First-innings totals by season. The median rises from 163.5 in 2008 to 201 in 2026." });
+    const H = W < 600 ? 380 : 500, L = 34, step = (W - L) / n, y = scale(40, 295, H - 30, 8), x = p => L + (p.y - 2008 + .5 + p.j * .68) * step, r = W < 600 ? 1.9 : 3.2;
+    const root = s("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": `First-innings totals by season. The median was ${seasons[0].median} in 2008 and ${end.median} in ${end.y}.` });
     for (const v of [50, 100, 150, 200, 250]) root.append(s("line", { x1: L, x2: W, y1: y(v), y2: y(v), stroke: v === 200 ? "#b79aa0" : "#eee3e5" }), s("text", { x: 0, y: y(v) + 4 }, v));
     root.append(...pts.map(p => s("circle", { cx: x(p), cy: y(p.v), r, fill: p.w ? "#c01f3a" : "#c9b4b8", "fill-opacity": .85 })));
     seasons.forEach((q, i) => {
       const a = L + i * step + step * .08, b = L + (i + 1) * step - step * .08;
       root.append(s("line", { x1: a, x2: b, y1: y(q.median), y2: y(q.median), stroke: "#fbf8f8", "stroke-width": 7 }), s("line", { x1: a, x2: b, y1: y(q.median), y2: y(q.median), stroke: "#260a11", "stroke-width": 3.5 }));
       if (W > 760 || i % 3 === 0) root.append(s("text", { x: (a + b) / 2, y: H - 6, "text-anchor": "middle" }, W < 600 ? `’${String(q.y).slice(2)}` : q.y));
-      if (i === 0 || i === 18) root.append(s("text", { x: (a + b) / 2, y: y(q.median) - 8, "text-anchor": "middle", class: "strong", style: "font-size:16px;paint-order:stroke;stroke:#fbf8f8;stroke-width:5px" }, q.median));
+      if (i === 0 || i === n - 1) root.append(s("text", { x: (a + b) / 2, y: y(q.median) - 8, "text-anchor": "middle", class: "strong", style: "font-size:16px;paint-order:stroke;stroke:#fbf8f8;stroke-width:5px" }, q.median));
     });
     const ix = L + 15 * step; root.append(s("line", { x1: ix, x2: ix, y1: 4, y2: H - 28, stroke: "#260a11", "stroke-dasharray": "2 4" }), s("text", { x: ix - 8, y: 16, "text-anchor": "end", class: "strong" }, "Impact Player rule"));
     const near = e => { const b = root.getBoundingClientRect(), px = (e.clientX - b.left) * W / b.width, py = (e.clientY - b.top) * H / b.height; let best, d = 18 ** 2; for (const p of pts) { const q = (x(p) - px) ** 2 + (y(p.v) - py) ** 2; if (q < d) { d = q; best = p; } } return best; };
@@ -85,12 +100,12 @@ function totals(seasons, matches) {
 
 function settle(seasons) {
   chart($("#settle"), W => {
-    const H = 420, L = 38, R = 48, x = scale(0, 5, L, W - R), y = scale(80, 195, H - 46, 10), root = s("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": "Strike rate by balls already faced, one line per season. 2026 sits far above 2008 at every point." });
+    const H = 420, L = 38, R = 48, x = scale(0, 5, L, W - R), y = scale(80, 195, H - 46, 10), root = s("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": "Strike rate by balls already faced, one line per season." });
     for (const v of [100, 125, 150, 175]) root.append(s("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "#eee3e5" }), s("text", { x: 0, y: y(v) + 4 }, v));
     ["1–5", "6–10", "11–15", "16–20", "21–25", "26–30"].forEach((t, i) => root.append(s("text", { x: x(i), y: H - 22, "text-anchor": "middle" }, t)));
     root.append(s("text", { x: (L + W - R) / 2, y: H - 2, "text-anchor": "middle" }, "Balls faced in the innings"));
     seasons.forEach(q => {
-      const p = q.settle.slice(0, 6).map((v, i) => [x(i), y(v)]), key = q.y === 2026 ? "#c01f3a" : q.y === 2008 ? "#260a11" : null;
+      const p = q.settle.slice(0, 6).map((v, i) => [x(i), y(v)]), key = q === seasons[seasons.length - 1] ? "#c01f3a" : q.y === 2008 ? "#260a11" : null;
       root.append(s("path", { d: path(p), fill: "none", stroke: key || "#dccbce", "stroke-width": key ? 3.5 : 1.5, "stroke-linejoin": "round" }),
         s("path", { d: path(p), fill: "none", stroke: "transparent", "stroke-width": 12, onpointermove: e => say(e, `${q.y}`, `First five balls: strike rate ${q.settle[0]}`, `Balls 26 to 30: ${q.settle[5]}`), onpointerleave: hideTip }));
       if (key) root.append(s("text", { x: W - R + 8, y: p[5][1] + 5, class: "strong", style: "font-size:15px" }, q.y));
@@ -111,7 +126,7 @@ function calculator(bytes, seasons) {
     $("#o-target").textContent = target; $("#o-overs").textContent = v("overs"); $("#o-score").textContent = now; $("#o-wkts").textContent = w;
     const p = seasons.map((_, i) => bytes[((i * 20 + balls / 6) * 10 + w) * 280 + target - now - 1] / 250);
     bars.forEach((b, i) => { b.children[0].textContent = Math.round(p[i] * 100); b.children[1].style.height = `${Math.max(.5, p[i] * 86)}%`; });
-    $("#calcline").textContent = `${target - now} needed from ${120 - balls} balls, ${10 - w} wicket${w === 9 ? "" : "s"} left: ${pct(p[0])} in 2008, ${pct(p[18])} in 2026`;
+    $("#calcline").textContent = `${target - now} needed from ${120 - balls} balls, ${10 - w} wicket${w === 9 ? "" : "s"} left: ${pct(p[0])} in 2008, ${pct(p[p.length - 1])} in ${seasons[seasons.length - 1].y}`;
   };
   ["target", "overs", "score", "wkts"].forEach(k => $(`#c-${k}`).addEventListener("input", run)); run();
 }
@@ -119,8 +134,8 @@ function calculator(bytes, seasons) {
 function value(players) {
   const sum = (o, i) => Object.values(o).reduce((a, r) => a + r[i], 0);
   const sets = {
-    bat: { x: 1, y: 6, min: 1000, xl: "Career runs", yl: "true runs", label: ["V Kohli", "CH Gayle", "DA Warner", "AB de Villiers", "V Sehwag", "RG Sharma", "MS Dhoni", "RA Jadeja", "SK Raina", "AD Russell", "S Dhawan", "Abhishek Sharma", "AM Rahane"] },
-    bowl: { x: 3, y: 5, min: 50, xl: "Career wickets", yl: "runs saved", label: ["SP Narine", "JJ Bumrah", "YS Chahal", "B Kumar", "Rashid Khan", "SL Malinga", "R Ashwin", "PP Chawla", "DJ Bravo", "DW Steyn", "RA Jadeja", "UT Yadav"] } };
+    bat: { x: 1, y: 6, min: 1000, xl: "Career runs", yl: "true runs" },
+    bowl: { x: 3, y: 5, min: 50, xl: "Career wickets", yl: "runs saved" } };
   let mode = "bat";
   const redraw = chart($("#value"), W => {
     const c = sets[mode], H = W < 600 ? 430 : 540, L = 44;
@@ -130,9 +145,11 @@ function value(players) {
     for (let v = Math.ceil(Math.min(...ys) / 250) * 250; v < Math.max(...ys) + 60; v += 250) root.append(s("line", { x1: L, x2: W, y1: y(v), y2: y(v), stroke: v ? "#eee3e5" : "#260a11" }), s("text", { x: 0, y: y(v) + 4 }, v > 0 ? `+${fmt(v)}` : v));
     const stepx = mode === "bat" ? 2000 : 50; for (let v = stepx; v <= xm; v += stepx) root.append(s("text", { x: x(v), y: H - 18, "text-anchor": "middle" }, fmt(v)));
     root.append(s("text", { x: W, y: H, "text-anchor": "end" }, c.xl), s("text", { x: W, y: y(0) - 7, "text-anchor": "end" }, "Average for those overs"));
-    const boxes = d.filter(q => c.label.includes(q.p.n)).map(q => [x(q.x) - 7, y(q.y) - 7, x(q.x) + 7, y(q.y) + 7]);
-    d.forEach(q => { const key = c.label.includes(q.p.n); root.append(s("circle", { cx: x(q.x), cy: y(q.y), r: key ? 6 : 4.5, fill: key ? "#c01f3a" : "#cbb3b8", stroke: "#fbf8f8", "stroke-width": 1.5 })); });
-    c.label.map(n => d.find(q => q.p.n === n)).filter(Boolean).forEach(q => {
+    // Name the extremes: the biggest careers, the most valuable and the least.
+    const byX = [...d].sort((a, b) => b.x - a.x), byY = [...d].sort((a, b) => b.y - a.y), named = [...new Set([...byY.slice(0, 7), ...byX.slice(0, 7), ...byY.slice(-2)])];
+    const boxes = named.map(q => [x(q.x) - 7, y(q.y) - 7, x(q.x) + 7, y(q.y) + 7]);
+    d.forEach(q => { const key = named.includes(q); root.append(s("circle", { cx: x(q.x), cy: y(q.y), r: key ? 6 : 4.5, fill: key ? "#c01f3a" : "#cbb3b8", stroke: "#fbf8f8", "stroke-width": 1.5 })); });
+    named.forEach(q => {
       const w = q.p.n.length * 8.2, end = x(q.x) + w + 14 > W, X = end ? x(q.x) - 11 : x(q.x) + 11;
       for (const dy of [5, -12, 22]) {
         const b = [end ? X - w : X, y(q.y) + dy - 12, end ? X : X + w, y(q.y) + dy + 3];
@@ -176,30 +193,31 @@ function comebacks(story, byId) {
 function forecast(story) {
   const f = story.forecast, d = story.seasons;
   chart($("#forecast"), W => {
-    const H = 430, L = 36, x = scale(2008, 2027, L + 6, W - 40), y = scale(140, 220, H - 32, 10), root = s("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": `Average first-innings total by season, with a 2027 forecast of ${f.mid}, range ${f.lo} to ${f.hi}` });
+    const H = 430, L = 36, next = f.y, past = d.filter(q => q.done), end = past[past.length - 1], now = d.find(q => q.y === next), all = [...d.map(q => q.first), f.lo, f.hi], x = scale(2008, next, L + 6, W - 40), y = scale(Math.min(140, ...all), Math.max(210, ...all) + 10, H - 32, 10), root = s("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": `Average first-innings total by season, with a ${next} forecast of ${f.mid}, range ${f.lo} to ${f.hi}` });
     for (const v of [150, 170, 190, 210]) root.append(s("line", { x1: L, x2: W, y1: y(v), y2: y(v), stroke: "#6d1d2d" }), s("text", { x: 0, y: y(v) + 4 }, v));
-    for (const v of [2008, 2014, 2020, 2027]) root.append(s("text", { x: x(v), y: H - 6, "text-anchor": "middle", class: v === 2027 && "strong" }, v));
-    root.append(s("line", { x1: x(2027), x2: x(2027), y1: y(f.lo), y2: y(f.hi), stroke: "#58e6d2", "stroke-opacity": .4, "stroke-width": 20, "stroke-linecap": "round" }),
-      s("line", { x1: x(2026), y1: y(d[18].first), x2: x(2027), y2: y(f.mid), stroke: "#58e6d2", "stroke-width": 2.5, "stroke-dasharray": "4 4" }),
-      s("path", { d: path(d.map(q => [x(q.y), y(q.first)])), fill: "none", stroke: "#fff3ec", "stroke-width": 3, "stroke-linejoin": "round" }),
+    for (const v of [2008, 2014, 2020, next].concat(next - 2026 >= 6 ? [2026] : [])) root.append(s("text", { x: x(v), y: H - 6, "text-anchor": "middle", class: v === next && "strong" }, v));
+    root.append(...[s("line", { x1: x(next), x2: x(next), y1: y(f.lo), y2: y(f.hi), stroke: "#58e6d2", "stroke-opacity": .4, "stroke-width": 20, "stroke-linecap": "round" }),
+      s("line", { x1: x(end.y), y1: y(end.first), x2: x(next), y2: y(f.mid), stroke: "#58e6d2", "stroke-width": 2.5, "stroke-dasharray": "4 4" }),
+      s("path", { d: path(past.map(q => [x(q.y), y(q.first)])), fill: "none", stroke: "#fff3ec", "stroke-width": 3, "stroke-linejoin": "round" }),
       ...d.map(q => s("circle", { cx: x(q.y), cy: y(q.first), r: 5, fill: "#fff3ec", stroke: "#430b17", "stroke-width": 2 })),
       ...d.map(q => s("circle", { cx: x(q.y), cy: y(q.first), r: 15, fill: "transparent", onpointermove: e => say(e, String(q.y), `Average first innings: ${q.first}`), onpointerleave: hideTip })),
-      s("circle", { cx: x(2027), cy: y(f.mid), r: 7, fill: "#58e6d2" }), s("text", { x: x(2027), y: y(f.hi) - 20, "text-anchor": "middle", class: "strong", style: "font-size:24px" }, f.mid));
+      now ? null : s("circle", { cx: x(next), cy: y(f.mid), r: 7, fill: "#58e6d2" }), s("text", { x: x(next), y: y(f.hi) - 20, "text-anchor": "middle", class: "strong", style: "font-size:24px" }, f.mid)].filter(Boolean));
     return root;
   });
 }
 
 function champions(d) {
   $("#champs").append(h("thead", null, h("tr", null, ["Season", "Champion", "Beat", "Most runs", "Most wickets"].map((t, i) => h("th", { class: i === 2 && "hide-s" }, t)), h("th", { class: "num hide-s" }, "Median 1st inns"), h("th", { class: "num hide-s" }, "Sixes"), h("th", { class: "num hide-s" }, "200s"))),
-    h("tbody", null, [...d].reverse().map(q => h("tr", null, h("td", null, h("a", { href: `match.html?id=${q.final}` }, q.y)), h("td", null, q.championName), h("td", { class: "hide-s" }, q.runnerup),
+    h("tbody", null, [...d].reverse().map(q => h("tr", null, h("td", null, h("a", { href: `match.html?id=${q.final}` }, q.y)), h("td", null, q.championName || (q.done ? "None" : "In progress")), h("td", { class: "hide-s" }, q.runnerup || "–"),
       h("td", null, `${q.cap[0]}, ${q.cap[1]}`), h("td", null, `${q.wkts[0]}, ${q.wkts[1]}`), h("td", { class: "num hide-s" }, q.median), h("td", { class: "num hide-s" }, fmt(q.sixes)), h("td", { class: "num hide-s" }, q.n200)))));
 }
 
 (async () => {
 try {
-  const [story, matches, tap] = await Promise.all([load("story.json"), loadMatches(), load("tapestry.bin")]);
-  [() => tapestry(new Uint8Array(tap), matches), () => heat(story.seasons), () => totals(story.seasons, matches), () => settle(story.seasons), () => toss(story.toss),
-    () => comebacks(story, Object.fromEntries(matches.map(m => [m.id, m]))), () => forecast(story), () => champions(story.seasons)].forEach(part);
+  const [meta, story, matches, tap] = await Promise.all([loadMeta(), load("story.json"), loadMatches(), load("tapestry.bin")]);
+  const byId = Object.fromEntries(matches.map(m => [m.id, m]));
+  [() => tapestry(new Uint8Array(tap), matches, meta.seasons), () => story.live && live(story.live, byId, $("#live")), () => heat(story.seasons), () => totals(story.seasons, matches), () => settle(story.seasons), () => toss(story.toss),
+    () => comebacks(story, byId), () => forecast(story), () => champions(story.seasons)].forEach(part);
   const [chase, players] = await Promise.all([load("chase.bin"), load("players.json")]);
   part(() => calculator(new Uint8Array(chase), story.seasons)); part(() => value(players));
   ok();
