@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Season Twenty</title>
+<meta name="description" content="Every ball of nineteen IPL seasons, and what they say about the twentieth.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap">
+<link rel="stylesheet" href="css/site.css">
+<meta name="theme-color" content="#430b17">
+<script defer src="js/boot.js"></script>
+</head>
+<body>
+<header id="nav"></header>
+<main>
+<noscript><p class="error">This site draws its charts with JavaScript. Please turn it on to read the data.</p></noscript>
+<section class="hero">
+  <div class="top">
+    <h1>Every ball of nineteen seasons, before the twentieth</h1>
+    <p>Each column is a match, from 2008 on the left to 2026 on the right. Read down it for 120 balls of one innings, then 120 of the reply. The bright marks are sixes: 10.7 a match in 2008, 19.3 in 2026.</p>
+  </div>
+  <div class="tap" id="tap"><canvas width="1243" height="240" tabindex="0" role="img" aria-label="Every legal ball in IPL history, one column per match, coloured by outcome. Sixes become steadily denser after 2022. Use the left and right arrow keys to move between matches and Enter to open one."></canvas><div class="cursor"></div></div>
+  <div class="years" id="years" aria-hidden="true"></div>
+  <div class="under"><div class="chips" id="filters" role="group" aria-label="Highlight an outcome"></div><p class="note" style="margin:0">Pick any column to replay that match.</p></div>
+</section>
+
+<section class="band"><div class="in split">
+  <div><h2>The second over now scores like the seventeenth used to</h2>
+    <p class="lede">In 2008, teams reached 9.8 runs an over only at the death. In 2026 they were there by over two. The powerplay stopped being a platform and became the attack.</p>
+    <p class="note" id="heatnote" aria-live="polite"></p></div>
+  <div><div class="scroll"><table class="heat" id="heat"></table></div>
+    <p class="note">Runs per over (per six legal balls, extras included), by season and over of the innings. Point at any cell to find the 2008 over that scored closest to it.</p></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="in">
+  <div class="split"><h2>Two hundred used to win matches. Now it is the median.</h2>
+  <p class="lede" style="margin:0">Half of all full first innings in 2026 reached 201 or more. In 2009, one innings all season got to 200. Defending 180 to 199 worked 104 times in 164 up to 2022, and 27 times in 54 since. That gap is suggestive, but the recent sample is small.</p></div>
+  <div class="key" style="margin-top:34px"><span><i style="background:#c01f3a"></i>Won batting first</span><span><i style="background:#c9b4b8"></i>Did not win</span><span><i style="background:#260a11"></i>Season median</span></div>
+  <div id="totals"></div>
+  <p class="note">First-innings totals in matches of full length, excluding D/L results. The Impact Player rule arrived in 2023, the same year the climb began. Pitches, balls and squads changed too, so this data cannot say how much the rule caused.</p>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="in split flip">
+  <div id="settle"></div>
+  <div><h2>Nobody plays themselves in any more</h2>
+    <p class="lede">A batter in 2026 strikes at 129 over their first five balls. In 2008 that was 97. The careful start, once the mark of a good innings, has almost disappeared.</p>
+    <div class="pair"><div><span class="big">21.0</span><span>balls faced per six in 2008</span></div><div><span class="big" style="color:var(--red)">11.7</span><span>balls faced per six in 2026</span></div></div></div>
+</div></section>
+
+<section class="band field"><div class="in split">
+  <div class="calc"><h2>How safe is that score?</h2>
+    <p class="lede">Set up a chase. The model plays the same situation in the scoring conditions of all nineteen seasons.</p>
+    <label for="c-target">Target <output id="o-target"></output><input type="range" id="c-target" min="100" max="280" value="181"></label>
+    <label for="c-overs">Overs gone <output id="o-overs"></output><input type="range" id="c-overs" min="0" max="19" value="0"></label>
+    <label for="c-score">Score <output id="o-score"></output><input type="range" id="c-score" min="0" max="180" value="0"></label>
+    <label for="c-wkts">Wickets down <output id="o-wkts"></output><input type="range" id="c-wkts" min="0" max="9" value="0"></label></div>
+  <div><h3 id="calcline" aria-live="polite"></h3><div class="bars" id="calcbars"></div>
+    <p class="note">Chance that the chasing side wins, from a model that plays out every remaining ball. It sees score, wickets, balls and how freely that season scored. It does not know the players, the pitch or the dew. <a href="model.html">How it was tested</a></p></div>
+</div></section>
+
+<section class="band"><div class="in split">
+  <div><h2>Most runs is not the same as most value</h2>
+    <p class="lede" id="valuetext">Virat Kohli has 9,336 IPL runs, two thousand clear of anyone. Measured against what an average batter made from the same balls, in the same over of the same season, he ranks 19th of 112. Chris Gayle leads by a distance.</p>
+    <p class="note">This rewards scoring quickly and gives no credit for staying in, which is much of what an anchor is for. Finishers are compared with other finishers, a hard crowd to beat.</p></div>
+  <div><div class="chips" id="valmode" role="group" aria-label="Show"><button aria-pressed="true" data-m="bat">Batters</button><button aria-pressed="false" data-m="bowl">Bowlers</button></div>
+    <div id="value" style="margin-top:22px"></div></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="in split flip">
+  <div id="toss"></div>
+  <div><h2>The toss matters less than the choice after it</h2>
+    <p class="lede">Toss winners have won 51.5% of matches, which is indistinguishable from a coin flip. But captains who chose to field won 54.5%, and those who chose to bat won 45.8%.</p>
+    <p class="note">Bars show 95% intervals. Captains choose with conditions in mind, so this is a pattern and not proof that fielding first causes wins.</p></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="in">
+  <h2>Six wins that were already lost</h2>
+  <p class="lede">The lowest win probability a team came back from. Each line follows the eventual winner, ball by ball.</p>
+  <div class="backs" id="backs"></div>
+</div></section>
+
+<section class="band field"><div class="in split">
+  <div><h2>Season twenty: expect a first innings near 199</h2>
+    <p class="lede">The forecast range is 190 to 207. The method carries half of the recent trend forward, and was the best of three simple methods when each was asked to predict every season since 2013 in advance.</p>
+    <p class="note">Its average miss was 5.1 runs, against 5.4 for simply repeating last season, so treat it as a sensible guess. The range covers about 80% of past errors. IPL 2027 is reported to run from 27 March to 30 May.</p></div>
+  <div id="forecast"></div>
+</div></section>
+
+<section class="band"><div class="in">
+  <h2>Nineteen champions</h2>
+  <p class="lede">Chennai and Mumbai have five titles each. Bengaluru waited eighteen seasons for one, then won two in a row.</p>
+  <div class="scroll" style="margin-top:32px"><table class="champs" id="champs"></table></div>
+</div></section>
+</main>
+<footer id="foot"></footer>
+<script type="module" src="js/story.js"></script>
+</body>
+</html>

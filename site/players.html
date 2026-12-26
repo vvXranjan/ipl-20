@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Compare players | Season Twenty</title>
+<meta name="description" content="Compare any two IPL players, with values adjusted for era.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap">
+<link rel="stylesheet" href="css/site.css">
+<meta name="theme-color" content="#430b17">
+<script defer src="js/boot.js"></script>
+</head>
+<body>
+<header id="nav"></header>
+<main>
+<noscript><p class="error">This site draws its charts with JavaScript. Please turn it on to read the data.</p></noscript>
+<section class="band" style="padding-block:clamp(26px,3.4vw,52px) 80px"><div class="in">
+  <h1>Compare any two players</h1>
+  <div class="board" style="margin-top:30px"><div class="vs"><div class="combo" id="ca"></div><div class="combo" id="cb"></div></div>
+    <div class="chips" id="mode" role="group" aria-label="Discipline" style="margin-top:20px"><button aria-pressed="true" data-m="bat">Batting</button><button aria-pressed="false" data-m="bowl">Bowling</button></div>
+    <div class="stats" id="stats"></div><p class="note" id="statnote"></p></div>
+  <p class="lede" id="h2h" style="max-width:none;margin-top:30px"></p>
+  <div class="two" style="margin-top:44px"><div><h3 id="t1"></h3><div class="key" id="key1"></div><div id="career"></div></div><div><h3 id="t2"></h3><div class="key" id="key2"></div><div id="phase"></div></div></div>
+  <div class="two" style="margin-top:56px"><div id="la"></div><div id="lb"></div></div>
+</div></section>
+</main>
+<footer id="foot"></footer>
+<script type="module" src="js/players.js"></script>
+</body>
+</html>

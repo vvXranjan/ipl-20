@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How the model works | Season Twenty</title>
+<meta name="description" content="How the win-probability model was built, tested and where it falls short.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap">
+<link rel="stylesheet" href="css/site.css">
+<meta name="theme-color" content="#430b17">
+<script defer src="js/boot.js"></script>
+</head>
+<body>
+<header id="nav"></header>
+<main>
+<noscript><p class="error">This site draws its charts with JavaScript. Please turn it on to read the data.</p></noscript>
+<section class="band"><div class="in split">
+  <div><h1>When it says 70%, it happens about 70% of the time</h1>
+    <p class="lede">Before each ball, the model estimates how likely the batting side is to win. It was tested on 14 seasons, 2013 to 2026, and for each one it was trained only on the seasons before.</p>
+    <p class="note">It picks the eventual winner on 79% of chase balls and 62% of first-innings balls. Accuracy flatters any model late in a chase, when the answer is obvious, so the chart shows the harder test: whether the odds it quotes are the odds you get.</p></div>
+  <div><h3>Points on the dotted line are exactly right</h3><div class="key" id="calkey"></div><div id="cal"></div></div>
+</div></section>
+<section class="band field"><div class="in two">
+  <div><h2>It learns one ball, then plays out the rest</h2></div>
+  <div><p class="lede" style="margin:0">Only one match in nineteen seasons looks like needing 17 with the last pair in and 29 balls left. No model can learn that moment from results. But there are 295,000 examples of what a single ball does.</p>
+   <p class="lede">So the first step learns the chance of a wicket, a dot, a single, a four or a six, given wickets down, balls left and the required rate. The second step works backwards from the last ball through every possible score, with exact arithmetic and no random simulation. A final four-number correction per innings accounts for good and bad days.</p>
+   <p class="lede">One rule keeps it current: the average innings it plays out must match what teams have scored over the last 60 matches.</p></div>
+</div></section>
+<section class="band"><div class="in">
+  <h2>It leads the alternatives, narrowly</h2>
+  <p class="lede" id="margin"></p>
+  <div class="scroll" style="margin-top:28px"><table id="metrics"></table></div>
+  <p class="note">Lower is better for log loss and Brier score. Calibration gap is the average distance between quoted and actual odds.</p>
+</div></section>
+<section class="band" style="padding-top:0"><div class="in two">
+  <div><h2>What went wrong first</h2>
+   <p class="lede">The first version used boosted trees directly on match results. It gave Kolkata 97% with one wicket left in a match they lost, because it had hardly ever seen that state.</p>
+   <p class="lede">The first ball-by-ball version won on 2021 to 2023, then lost on 2024 to 2026, when scoring rose past anything it had trained on. The 60-match rule was added after seeing that, so those seasons are no longer a clean test. IPL 2027 will be.</p></div>
+  <div><h2>What it does not know</h2>
+   <p class="lede">Who is batting, who has overs left, the pitch, the dew, home advantage or team strength. A debutant and Virat Kohli look the same to it.</p>
+   <p class="lede">Matches decided by D/L are left out of training, win curves and win value. Matches abandoned without a ball are not in the data. Every curve on this site comes from a model that never saw that season.</p></div>
+</div></section>
+<section class="band"><div class="in">
+  <h2>What the ratings mean</h2>
+  <div class="scroll" style="margin-top:26px"><table><tbody>
+  <tr><td><b>True runs</b></td><td>Runs a batter made beyond what an average batter made from the same number of balls, in the same overs of the same season.</td></tr>
+  <tr><td><b>Runs saved</b></td><td>The same idea for bowlers: runs conceded below the average for those overs and that season.</td></tr>
+  <tr><td><b>Win value</b></td><td>The sum of every change in win probability while a player was batting or bowling. A value of 1.0 is worth one whole win. Run-outs are credited to nobody, and wides count only against the bowler.</td></tr>
+  <tr><td><b>Drama</b></td><td>How far the win probability travelled in total across a match.</td></tr>
+  <tr><td><b>Plays like</b></td><td>Nearest neighbours by style: when a player bats or bowls, and how fast they score or concede, how often they hit boundaries or take wickets. It ignores career length and reputation.</td></tr>
+  </tbody></table></div>
+</div></section>
+</main>
+<footer id="foot"></footer>
+<script type="module" src="js/method.js"></script>
+</body>
+</html>

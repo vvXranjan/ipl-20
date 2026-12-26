@@ -1,0 +1,212 @@
+"""Cross-browser tests with Playwright.
+
+    pip install -r tests/requirements.txt && playwright install
+    BROWSER=webkit python tests/browser.py        # chromium, firefox, webkit or msedge
+
+Every page error, console error and blocked resource fails the test it happens in.
+"""
+import json, os, random, re, sys, threading, time, unittest
+from playwright.sync_api import sync_playwright, expect
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+import serve
+
+NAME = os.environ.get("BROWSER", "chromium")
+PAGES = ["index.html", "match.html", "players.html", "team.html", "model.html"]
+TEAMS = "CSK MI KKR RCB RR SRH GT DC PBKS LSG DCH RPS GL PWI KTK".split()
+IDX = json.load(open(os.path.join(ROOT, "site/data/matches.json"), encoding="utf-8"))
+MATCH = [dict(zip(IDX["cols"], r)) for r in IDX["rows"]]
+HOSTILE = ["<img src=x onerror=window.pwned=1>", "\"><script>window.pwned=1</script>", "javascript:window.pwned=1", "__proto__", "constructor", "toString",
+           "../../../etc/passwd", "%00", "%F0%9F%8F%8F", "' OR 1=1 --", "-1", "NaN", "A" * 6000]
+WIDTHS = {"small phone": (320, 640), "phone": (390, 844), "phone on its side": (844, 390), "tablet": (820, 1180), "laptop": (1366, 768), "wide": (1920, 1080)}
+# Emulated: right screen, touch and browser engine, but not physical hardware.
+DEVICES = {"webkit": ["iPhone SE", "iPhone 15", "iPhone 15 Pro Max", "iPad (gen 7)"], "chromium": ["Pixel 7", "Galaxy S9+", "Galaxy Tab S4"]}.get(NAME, [])
+
+
+class Site(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = serve.make_server(); threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.base = f"http://localhost:{cls.server.server_address[1]}/"
+        cls.pw = sync_playwright().start()
+        cls.browser = cls.pw.chromium.launch(channel="msedge") if NAME == "msedge" else getattr(cls.pw, NAME).launch()
+
+    @classmethod
+    def tearDownClass(cls): cls.browser.close(); cls.pw.stop(); cls.server.shutdown()
+
+    def open(self, **opts):
+        ctx = self.browser.new_context(**opts); self.addCleanup(ctx.close)
+        ctx.route(re.compile(r"^https://fonts\."), lambda r: r.fulfill(status=200, content_type="text/css", body=""))
+        page = ctx.new_page(); self.errors = []
+        page.on("pageerror", lambda e: self.errors.append(f"page error: {e}"))
+        page.on("console", lambda m: m.type == "error" and self.errors.append(f"console: {m.text}"))
+        return page
+
+    def visit(self, page, path):
+        page.goto(self.base + path); expect(page.locator("html[data-ready]")).to_be_attached(timeout=20000)
+
+    def healthy(self, page, where):
+        self.assertEqual(self.errors, [], where)
+        self.assertEqual(page.locator(".error").count(), 0, where)
+        self.assertIsNone(re.search(r"undefined|NaN|\[object", page.locator("main").inner_text()), where)
+        self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth - innerWidth"), 0, f"{where}: scrolls sideways")
+
+    def test_every_page_at_every_width(self):
+        for n, (w, h) in WIDTHS.items():
+            page = self.open(viewport={"width": w, "height": h})
+            for p in PAGES:
+                with self.subTest(size=n, page=p): self.visit(page, p); self.healthy(page, f"{p} on {n}")
+
+    def test_phones_and_tablets(self):
+        for d in DEVICES:
+            page = self.open(**self.pw.devices[d])
+            for p in PAGES:
+                with self.subTest(device=d, page=p): self.visit(page, p); self.healthy(page, f"{p} on {d}")
+            with self.subTest(device=d, page="touch"):
+                self.visit(page, "match.html"); page.locator("#list button").nth(2).tap(); expect(page.locator("#list button").nth(2)).to_have_attribute("aria-current", "true")
+                page.locator("#play").tap(); page.wait_for_timeout(600); self.assertNotEqual(page.locator("#scrub").input_value(), "0"); self.healthy(page, d)
+
+    def test_turning_the_phone(self):
+        page = self.open(viewport={"width": 390, "height": 844})
+        for p in PAGES:
+            self.visit(page, p)
+            for w, h in ((844, 390), (320, 640), (1366, 768)): page.set_viewport_size({"width": w, "height": h}); page.wait_for_timeout(150)
+            self.healthy(page, f"{p} after resizing")
+
+    def test_every_team(self):
+        page = self.open()
+        for t in TEAMS:
+            with self.subTest(team=t):
+                self.visit(page, f"team.html?t={t}")
+                for b in page.locator(".foes button, .chips button").all(): b.click()
+                self.healthy(page, t)
+
+    def test_unusual_matches(self):
+        """All ties, washouts and D/L results, plus the first, last, longest and shortest matches."""
+        size = lambda m: sum(s[2] for s in m["scores"]); by = sorted(MATCH, key=size)
+        odd = [m for m in MATCH if m["res"].startswith(("Tied", "No result")) or "D/L" in m["res"]] + [MATCH[0], MATCH[-1], by[0], by[-1]]
+        self.assertGreater(len(odd), 40); page = self.open()
+        for m in odd:
+            with self.subTest(match=m["id"]):
+                self.visit(page, f"match.html?id={m['id']}")
+                shown = page.locator("#sides .big").all_inner_texts()
+                self.assertTrue(shown[0].startswith(str(m["scores"][0][0])), (m["id"], shown))
+                last = page.locator("#scrub").get_attribute("max")
+                for v in ("0", str(int(last) // 2), last): page.locator("#scrub").fill(v)
+                self.healthy(page, m["id"])
+
+    def test_hostile_addresses(self):
+        page = self.open()
+        for h in HOSTILE:
+            for p in ("match.html?id=", "team.html?t=", "players.html?m=bowl&b=x&a=", "players.html?m=", "index.html?q="):
+                with self.subTest(page=p, value=h[:30]):
+                    q = h if h.startswith("%") else page.evaluate("encodeURIComponent", h) if page.url != "about:blank" else "x"
+                    self.visit(page, p + q); self.assertIsNone(page.evaluate("window.pwned ?? null")); self.healthy(page, p + h[:30])
+
+    def test_poisoned_data_stays_text(self):
+        """Even if a data file were tampered with, names must never run as code."""
+        bad = "<img src=x onerror=window.pwned=1>"
+        def poison(route):
+            body = route.fetch().text().replace("V Kohli", bad).replace("RK Singh", bad).replace("Eden Gardens", bad).replace("MS Dhoni", bad)
+            route.fulfill(status=200, content_type="application/json", body=body)
+        page = self.open(); page.route(re.compile(r"data/.*\.json"), poison)
+        for p in PAGES + ["team.html?t=CSK", "team.html?t=KKR", "players.html?m=bat"]:
+            self.visit(page, p); page.wait_for_timeout(150)
+            self.assertIsNone(page.evaluate("window.pwned ?? null"), p); self.assertEqual(page.locator("img").count(), 0, p)
+        self.assertIn(bad, page.locator("main").inner_text())
+
+    def test_failed_downloads_explain_themselves(self):
+        kinds = {"server error": lambda r: r.fulfill(status=500, body="no"), "missing": lambda r: r.fulfill(status=404, body=""),
+                 "offline": lambda r: r.abort(), "corrupt": lambda r: r.fulfill(status=200, content_type="application/json", body="{\"seasons\": [")}
+        for n, how in kinds.items():
+            page = self.open(); page.route(re.compile(r"data/(story|matches|players|teams)\.json"), how)
+            for p in PAGES[:3] + ["team.html?t=MI", "model.html"]:
+                with self.subTest(kind=n, page=p):
+                    page.goto(self.base + p); expect(page.locator(".error")).to_contain_text("did not load", timeout=15000)
+                    self.assertEqual([e for e in self.errors if "page error" in e], [])
+
+    def test_recovers_after_a_dropped_connection(self):
+        page = self.open(); self.visit(page, "match.html"); down = [True]
+        page.route(re.compile(r"balls-2016"), lambda r: r.abort() if down[0] else r.continue_())
+        page.locator("#season").select_option("2016"); row = page.locator("#list button").first; row.click()
+        expect(page.locator(".error")).to_be_visible(timeout=15000)
+        down[0] = False; row.click(); expect(row).to_have_attribute("aria-current", "true", timeout=15000); self.assertEqual(page.locator(".error").count(), 0)
+
+    def test_brief_hiccup_is_invisible(self):
+        n = [0]
+        def flaky(r):
+            n[0] += 1; r.abort() if n[0] < 3 else r.continue_()
+        page = self.open(); page.route(re.compile(r"story\.json"), flaky); self.visit(page, "index.html"); self.assertEqual(page.locator(".error").count(), 0); self.assertEqual(n[0], 3)
+
+    def test_fast_clicking_ends_on_the_last_match(self):
+        page = self.open(); self.visit(page, "match.html")
+        for y in range(2008, 2027, 2):
+            page.locator("#season").select_option(str(y)); page.locator("#list button").nth(5).click(no_wait_after=True)
+        expect(page.locator("#list button").nth(5)).to_have_attribute("aria-current", "true", timeout=15000)
+        want = page.locator("#list button").nth(5).inner_text(); self.assertIn(page.locator("#sides .big").first.inner_text(), want); self.healthy(page, "fast clicking")
+
+    def test_calculator_corners(self):
+        page = self.open(); self.visit(page, "index.html")
+        for target in ("100", "181", "280"):
+            for overs in ("0", "1", "19"):
+                for score in ("0", "50", "180"):
+                    for w in ("0", "9"):
+                        for k, v in (("target", target), ("overs", overs), ("score", score), ("wkts", w)):
+                            page.locator(f"#c-{k}").evaluate("(e, v) => { e.value = v; e.dispatchEvent(new Event('input')) }", v)
+                        self.assertRegex(page.locator("#calcline").inner_text(), r"^\d+ needed from \d+ balls, \d+ wickets? left: [<>]?\d+% in 2008, [<>]?\d+% in 2026$")
+        self.healthy(page, "calculator")
+
+    def test_keyboard_only(self):
+        page = self.open(); self.visit(page, "players.html")
+        box = page.locator("#ca-i"); box.focus(); page.keyboard.type("bumrah"); page.keyboard.press("Enter"); expect(box).to_have_value("JJ Bumrah")
+        box.focus(); page.keyboard.type("zzzz"); page.keyboard.press("ArrowDown"); page.keyboard.press("Enter"); page.keyboard.press("Escape"); expect(box).to_have_value("JJ Bumrah")
+        self.healthy(page, "player search"); self.visit(page, "index.html"); page.locator("#tap canvas").focus()
+        for k in ("ArrowLeft", "Shift+ArrowLeft", "ArrowRight"): page.keyboard.press(k)
+        expect(page.locator(".tip.on")).to_be_visible(); page.keyboard.press("Enter"); page.wait_for_url(re.compile(r"match\.html\?id=\d+")); self.errors.clear()
+
+    def test_random_clicking(self):
+        """A seeded monkey: clicks, types, scrolls and drags at random on every page."""
+        rng = random.Random(20); page = self.open()
+        for p in PAGES + ["team.html?t=RCB"]:
+            self.visit(page, p); home = page.url.split("?")[0]
+            for _ in range(60):
+                a = rng.random()
+                if a < .55:
+                    els = page.locator("main button:visible, main select:visible, main input:visible"); n = els.count()
+                    if not n: continue
+                    el = els.nth(rng.randrange(n))
+                    try: el.click(timeout=1500, force=True)
+                    except Exception as e:
+                        if "Timeout" not in type(e).__name__ and "detached" not in str(e) and "visible" not in str(e) and "viewport" not in str(e): raise
+                elif a < .7: page.keyboard.type(rng.choice(["kohli", "<b>", "🏏", "   ", "a" * 200, "\\"]))
+                elif a < .8: page.keyboard.press(rng.choice(["Enter", "Escape", "ArrowDown", "Tab", "End"]))
+                else: page.mouse.move(rng.randrange(1200), rng.randrange(700)); page.mouse.wheel(0, rng.randrange(-900, 900))
+                if page.url.split("?")[0] != home: self.visit(page, p)
+            page.keyboard.press("Escape"); self.assertEqual(self.errors, [], p); self.assertEqual(page.locator(".error").count(), 0, p)
+
+    def test_links_and_policy(self):
+        page = self.open(); seen = set()
+        for p in PAGES + ["team.html?t=MI"]:
+            self.visit(page, p)
+            seen |= {u.split("?")[0] for u in page.evaluate("[...document.querySelectorAll('a[href]')].map(a => a.href)") if u.startswith(self.base)}
+        for u in seen: self.assertEqual(page.request.get(u).status, 200, u)
+        page.evaluate("() => { const s = document.createElement('script'); s.textContent = 'window.pwned = 1'; document.body.append(s) }")
+        self.assertIsNone(page.evaluate("window.pwned ?? null"), "inline scripts are blocked")
+
+    def test_page_is_quick(self):
+        page = self.open(); t = time.time(); self.visit(page, "index.html"); self.assertLess(time.time() - t, 10)
+
+
+class Result(unittest.TextTestResult):
+    """Repeat each failure as a GitHub annotation so it can be read without opening the log."""
+    def note(self, test, err): print(f"::error title={NAME} {str(test).split(' ')[0]}::" + (str(test).split(") ", 1)[-1][:120] + " | " + str(err[1])[:700]).replace("%", "%25").replace("\n", "%0A"), flush=True)
+    def addFailure(self, t, e): super().addFailure(t, e); self.note(t, e)
+    def addError(self, t, e): super().addError(t, e); self.note(t, e)
+    def addSubTest(self, t, s, e):
+        super().addSubTest(t, s, e)
+        if e: self.note(s, e)
+
+
+if __name__ == "__main__":
+    unittest.main(testRunner=unittest.TextTestRunner(resultclass=Result, verbosity=2), warnings="ignore")

@@ -1,0 +1,107 @@
+# Season Twenty
+
+[![CI](https://github.com/vvXranjan/ipl-20/actions/workflows/ci.yml/badge.svg)](https://github.com/vvXranjan/ipl-20/actions/workflows/ci.yml)
+
+The Indian Premier League plays its twentieth season in 2027. This project turns the first nineteen into an interactive
+site: **1,243 matches and 295,732 recorded deliveries**, with a win-probability model built for the job and tested on
+seasons it had never seen.
+
+![Every ball of nineteen seasons as one picture](docs/story.jpg)
+
+| Page | What you can do |
+|---|---|
+| **Story** | See every ball as one picture, then how scoring, chasing, the toss and player value changed, and a 2027 forecast |
+| **Matches** | Replay any match ball by ball and watch the odds move |
+| **Players** | Compare any two players, with ratings adjusted for era |
+| **Teams** | Follow all 15 franchises: rise and fall, seasons, best players, rivalries, records |
+| **Model** | Read how the model works, how it was tested and what it does not know |
+
+| | |
+|---|---|
+| ![Match replay](docs/replay.jpg) | ![Team page](docs/team.jpg) |
+
+## The model
+
+Many match situations are too rare to learn from results: only one match in the data looks like needing 17 with the last
+pair in and 29 balls left. There are, however, 295,000 examples of what a single ball does. So the model has three steps:
+
+1. **Learn one ball.** A multinomial logistic model gives the chance of each outcome from wickets, balls left and required rate.
+2. **Play out the rest exactly.** Dynamic programming works back from the last ball through every score. No random simulation.
+3. **Stay current.** The average simulated innings is anchored to the last 60 matches, and a four-parameter calibration is applied per innings.
+
+Each season from 2013 to 2026 was predicted using only earlier seasons (884 matches). Lower is better:
+
+| Model | Log loss, first innings | Log loss, chase | Calibration gap, chase |
+|---|---|---|---|
+| **Ball by ball (used)** | **0.639** | **0.429** | **0.6 pts** |
+| Logistic regression | 0.639 | 0.434 | 0.8 pts |
+| Boosted trees | 0.641 | 0.437 | 1.2 pts |
+| Constant guess | 0.690 | 0.693 | 0.4 pts |
+
+**What to be sceptical about.** The lead over logistic regression is small, and in the first innings it could be chance.
+The 60-match rule was added after seeing 2024 to 2026 results, so those seasons are not a clean test; IPL 2027 will be.
+The model does not know who is batting, who has overs left, the pitch, the dew or team strength. D/L matches have no odds.
+
+## Engineering
+
+Python does the analysis ahead of time and writes compact files. The site is plain HTML, CSS and JavaScript modules with
+hand-written SVG and canvas charts: no framework, no build step, no backend, no cookies and no tracking.
+
+```
+data/ipl_json.zip    original Cricsheet archive
+pipeline/load.py     one row per delivery, franchise and venue names merged
+pipeline/ballsim.py  the win-probability model
+pipeline/model.py    baselines and evaluation metrics
+pipeline/train.py    rolling evaluation, then odds for every past ball
+pipeline/build.py    ratings, forecast and site/data
+site/                the static site
+serve.py             small local server
+tests/               the suites below
+```
+
+Every push runs these on GitHub Actions, and the site can deploy only if all of them pass:
+
+| Suite | What it checks |
+|---|---|
+| `tests/run.py` | Headline numbers, records and season tables, recomputed from raw files without using pipeline code |
+| `tests/model_test.py` | Rules the odds must obey over every reachable score, including scoring levels never seen |
+| `tests/reproduce.py` | A rebuild from raw data gives the committed files, within a small tolerance for model outputs |
+| `tests/security.py` | Content Security Policy, no text-to-code paths, no secrets, path traversal and malformed requests |
+| `tests/browser.py` | Chromium, Firefox, WebKit (Safari's engine) and Edge, across Linux, macOS and Windows |
+| CodeQL | Static security analysis of the JavaScript, Python and workflow files |
+
+The browser suite covers six screen sizes, emulated iPhones, iPads and Android devices, every team, all ties, washouts and
+D/L matches, hostile URLs, tampered data, failed and dropped downloads, keyboard-only use and random clicking. Phones are
+emulated, not physical. Very old browsers get a message instead of a blank page.
+
+## Run it
+
+You need Python 3.9 or newer. Nothing to install.
+
+```
+git clone https://github.com/vvXranjan/ipl-20.git
+cd ipl-20
+python3 serve.py          # Windows: py serve.py
+```
+
+Or double-click `start.command` on a Mac or `start.bat` on Windows. To rebuild the data and run the tests:
+
+```
+python3 -m venv .venv && .venv/bin/pip install -r pipeline/requirements.txt
+.venv/bin/python pipeline/train.py      # about 90 seconds on a laptop
+.venv/bin/python pipeline/build.py
+python3 tests/run.py && python3 tests/security.py && .venv/bin/python tests/model_test.py
+```
+
+The pinned packages are tested on Python 3.9. The browser suite has its own setup, described at the top of `tests/browser.py`.
+
+## Sources
+
+- **Match data:** [Cricsheet](https://cricsheet.org), matches to 31 May 2026, under the
+  [Open Data Commons Attribution License](https://opendatacommons.org/licenses/by/1-0/). See [the data notice](data/LICENSE-DATA.md).
+- **Typeface:** [Archivo](https://fonts.google.com/specimen/Archivo), served by Google Fonts.
+- **Libraries:** [NumPy](https://numpy.org) and [scikit-learn](https://scikit-learn.org) for the analysis,
+  [Playwright](https://playwright.dev) for browser tests.
+
+All ratings, odds and forecasts are this project's own calculations. Matches abandoned without a ball are not in the data,
+and super-over wins count as wins. This is an independent fan project, not affiliated with the IPL, the BCCI or any franchise.
