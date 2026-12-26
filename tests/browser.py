@@ -191,7 +191,10 @@ class Site(unittest.TestCase):
                     if not re.search(r"Timeout|detached|visible|viewport|navigation|context was destroyed", type(e).__name__ + str(e)): raise
                 page.wait_for_load_state()
                 if page.url.split("?")[0] != home: self.visit(page, p)
-            page.keyboard.press("Escape"); self.assertEqual(self.errors, [], p); self.assertEqual(page.locator(".error").count(), 0, p)
+            page.keyboard.press("Escape")
+            # WebKit words a download abandoned by leaving the page this way. A page that really failed to load shows .error.
+            left = [e for e in self.errors if not (NAME == "webkit" and re.fullmatch(r"page error: \S*/data/\S+ due to access control checks\.", e))]
+            self.assertEqual(left, [], p); self.assertEqual(page.locator(".error").count(), 0, p)
 
     def test_links_and_policy(self):
         page = self.open(); seen = set()
