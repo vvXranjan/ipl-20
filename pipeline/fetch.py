@@ -5,7 +5,7 @@
 A download is only accepted if it is a valid archive that still has every match we already had.
 Prints "changed" or "same". Standard library only.
 """
-import hashlib, io, json, os, re, sys, time, urllib.request, zipfile
+import hashlib, http.client, io, json, os, re, sys, time, urllib.request, zipfile
 
 URL = "https://cricsheet.org/downloads/ipl_json.zip"
 ARCHIVE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "ipl_json.zip")
@@ -18,8 +18,9 @@ def download(url=URL):
             req = urllib.request.Request(url, headers={"User-Agent": "season-twenty-site"})
             with urllib.request.urlopen(req, timeout=60) as r: data = r.read(MAX_ZIP + 1)
             if len(data) > MAX_ZIP: raise ValueError("download is far larger than expected")
+            if not zipfile.is_zipfile(io.BytesIO(data)): raise OSError("the download was cut short or is not an archive")
             return data
-        except OSError as e:
+        except (OSError, http.client.HTTPException) as e:          # a dropped or garbled download gets another try
             if attempt == 3: raise SystemExit(f"Could not reach Cricsheet: {e}")
             time.sleep(5 * 3 ** attempt)
 

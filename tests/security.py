@@ -1,5 +1,5 @@
 """Static and server-level security checks. Standard library only: python3 tests/security.py"""
-import glob, html.parser, http.client, io, json, os, re, sys, threading, unittest, zipfile
+import glob, html.parser, http.client, io, json, os, re, sys, threading, unittest, unittest.mock, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -85,6 +85,16 @@ class Download(unittest.TestCase):
         for n, bad in {"web page": b"<html>busy</html>", "empty": b"", "cut short": ok[:len(ok) // 2], "no matches": self.pack({}), "broken file": self.pack({**old, "10.json": "{"}), "odd path": self.pack({**old, "../x.json": self.GOOD}),
                        "wrong shape": self.pack({**old, "10.json": {"info": {}}}), "one team": self.pack({**old, "10.json": {"info": {"dates": ["2027-04-01"], "teams": ["A"]}, "innings": []}})}.items():
             with self.subTest(n): self.assertTrue(fetch.accept(ok, bad))
+
+    def test_tries_again_after_a_broken_download(self):
+        good = self.pack({"1.json": self.GOOD})
+        def reply(what):
+            r = unittest.mock.MagicMock(); r.__enter__.return_value.read.side_effect = what if isinstance(what, Exception) else [what]; return r
+        tries = [reply(http.client.IncompleteRead(b"")), reply(b"<html>busy</html>"), reply(good[:len(good) // 2]), reply(good)]
+        with unittest.mock.patch("urllib.request.urlopen", side_effect=tries), unittest.mock.patch("time.sleep") as wait:
+            self.assertEqual(fetch.download(), good); self.assertEqual(wait.call_count, 3)
+        with unittest.mock.patch("urllib.request.urlopen", side_effect=lambda *a, **k: reply(b"<html>busy</html>")), unittest.mock.patch("time.sleep"):
+            with self.assertRaises(SystemExit): fetch.download()
 
 
 class LocalServer(unittest.TestCase):
