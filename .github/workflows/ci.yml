@@ -82,6 +82,17 @@ jobs:
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with: { languages: "${{ matrix.language }}", queries: security-extended }
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        id: scan
+      - name: List anything it found
+        env: { SARIF: "${{ steps.scan.outputs.sarif-output }}" }
+        run: |
+          python3 - <<'PY'
+          import glob, json, os
+          for f in glob.glob(os.environ["SARIF"] + "/*.sarif"):
+              for r in (r for run in json.load(open(f))["runs"] for r in run["results"]):
+                  at = r["locations"][0]["physicalLocation"]
+                  print(f"::warning title=CodeQL {r['ruleId']}::{at['artifactLocation']['uri']}:{at['region'].get('startLine')} {r['message']['text'][:300]!r}")
+          PY
 
   future:
     name: Simulated future season (${{ matrix.season }})
