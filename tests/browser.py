@@ -186,9 +186,10 @@ class Site(unittest.TestCase):
         self.assertRegex(page.locator(".tcard").first.inner_text(), r"1 title\. Won 13 of 16"); page.locator("#rewind").fill(str(YEARS[-1])); self.assertEqual(page.locator(".tcard.notyet").count(), 0)
         page.locator(".tcard", has_text="Mumbai Indians").click(); expect(page.locator("h1")).to_have_text("Mumbai Indians"); expect(page.locator(".sheet")).to_have_count(0); self.assertTrue(page.url.endswith("?t=MI"))
         page.locator(".strip a[aria-label='Chennai Super Kings']").click(); expect(page.locator("h1")).to_have_text("Chennai Super Kings"); expect(page.locator(".strip [aria-current]")).to_have_text("CSK")
-        page.wait_for_function("getComputedStyle(document.querySelector('#nav')).backgroundColor === 'rgb(247, 198, 0)'")
+        expect(page.locator("#nav")).to_have_css("background-color", "rgb(247, 198, 0)")
         page.go_back(); expect(page.locator("h1")).to_have_text("Mumbai Indians"); page.go_back(); expect(page.locator(".tcard")).to_have_count(len(TEAMS)); self.healthy(page, "switching teams")
-        for t in TEAMS[:6]: page.goto(self.base + "team.html"); page.locator(f".tcard[href$='={t}']").click(no_wait_after=True)
+        page.locator(".tcard").first.click(); expect(page.locator(".sheet")).to_have_count(0)
+        for t in TEAMS[:6]: page.locator(f".strip a[href$='={t}']").click(no_wait_after=True)
         expect(page.locator("h1")).to_have_text(META["teams"][TEAMS[5]]); self.healthy(page, "quick switching")
 
     def test_playing_the_seasons(self):
