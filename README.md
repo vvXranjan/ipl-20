@@ -6,7 +6,9 @@ The Indian Premier League plays its twentieth season in 2027. This project turns
 site: **1,243 matches and 295,732 recorded deliveries** up to 31 May 2026, with a win-probability model built for the job
 and tested on seasons it had never seen. It is built to keep itself up to date as new seasons are played.
 
-![Every ball of nineteen seasons as one picture](docs/story.jpg)
+**[Open the live site](https://vvxranjan.github.io/ipl-20/)**
+
+[![Every ball of nineteen seasons as one picture](docs/story.jpg)](https://vvxranjan.github.io/ipl-20/)
 
 | Page | What you can do |
 |---|---|
