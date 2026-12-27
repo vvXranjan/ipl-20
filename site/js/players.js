@@ -1,6 +1,8 @@
-import { $, h, s, load, loadMeta, chart, scale, path, fmt, showTip, hideTip, fail, ok } from "./lib.js";
+import { $, h, s, load, loadMeta, chart, scale, path, fmt, showTip, hideTip, fail, ok, TEAMS } from "./lib.js";
+import { look, pair, marks } from "./look.js";
 
-const COL = ["#c01f3a", "#0a7a72"], q = new URLSearchParams(location.search);
+let COL = ["#c01f3a", "#0a7a72"], LOOK = {};
+const q = new URLSearchParams(location.search);
 let YEARS, P, MU, A, B, mode = q.get("m") === "bowl" ? "bowl" : "bat", redraws = [];
 const sum = (o, i) => Object.values(o).reduce((a, r) => a + r[i], 0);
 const f1 = v => v == null || !isFinite(v) ? "–" : v.toFixed(1), sign = v => `${v > 0 ? "+" : ""}${fmt(Math.round(v))}`, sg1 = v => `${v > 0 ? "+" : ""}${v.toFixed(1)}`;
@@ -19,7 +21,7 @@ function combo(node, title, get, set) {
   const search = () => { const t = input.value.trim().toLowerCase().split(/\s+/); items = P.filter(p => t.every(w => p.n.toLowerCase().includes(w))).slice(0, 12); k = 0; ul.hidden = false; input.setAttribute("aria-expanded", "true"); paint(); };
   input.addEventListener("focus", () => { input.value = ""; search(); }); input.addEventListener("input", search); input.addEventListener("blur", close);
   input.addEventListener("keydown", e => { const d = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); k = (k + d + items.length) % (items.length || 1); paint(); ul.children[k]?.scrollIntoView({ block: "nearest" }); } else if (e.key === "Enter" && items[k]) choose(items[k]); else if (e.key === "Escape") { e.preventDefault(); input.blur(); } });
-  node.append(h("label", { for: `${id}-i` }, title), input, ul); return close;
+  node.append(h("label", { for: `${id}-i` }, title), input, h("small"), ul); return close;
 }
 
 const total = p => (Object.values(p[mode])[0] || Array(8).fill(0)).map((_, i) => sum(p[mode], i));
@@ -58,6 +60,9 @@ let closers = [];
 function update() {
   history.replaceState(null, "", `?a=${A.id}&b=${B.id}&m=${mode}`);
   closers.forEach(c => c());
+  // each player wears the colours of the team they played most innings for
+  const [a, b] = [LOOK[A.c], LOOK[B.c]]; COL = marks(a, b);
+  pair(a, b).forEach(([bg, ink], j) => { const box = $(j ? "#cb" : "#ca"); box.style.cssText = `background:${bg};color:${ink}`; box.querySelector("small").textContent = `Mostly ${TEAMS[(j ? B : A).c]}`; });
   document.querySelectorAll("#mode button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.m === mode)));
   const ta = total(A), tb = total(B), get = (d, t) => typeof d === "function" ? d(t) : t[d];
   $("#stats").replaceChildren(...DEF[mode].flatMap(([n, d, f, dir], i) => { const a = ta[0] ? get(d, ta) : NaN, b = tb[0] ? get(d, tb) : NaN, w = i ? Math.sign(a - b) * dir : 0; return [h("b", { class: w > 0 && "win" }, isNaN(a) ? "–" : f(a)), h("span", { class: "lab" }, n), h("b", { class: w < 0 && "win" }, isNaN(b) ? "–" : f(b))]; }));
@@ -70,7 +75,7 @@ function update() {
 
 (async () => {
 try {
-  YEARS = (await loadMeta()).seasons;
+  const meta = await loadMeta(); YEARS = meta.seasons; LOOK = look(meta);
   [P, MU] = await Promise.all([load("players.json"), load("matchups.json")]);
   const find = (id, n) => P.find(p => p.id === id) || P.find(p => p.n === n);
   const top = i => [...P].sort((a, b) => sum(b[mode], mode === "bat" ? 1 : 3) - sum(a[mode], mode === "bat" ? 1 : 3))[i];

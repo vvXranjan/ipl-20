@@ -12,10 +12,10 @@ and tested on seasons it had never seen. It is built to keep itself up to date a
 
 | Page | What you can do |
 |---|---|
-| **Story** | See every ball as one picture, then how scoring, chasing, the toss and player value changed, and a 2027 forecast |
-| **Matches** | Replay any match ball by ball and watch the odds move |
+| **Story** | See every ball as one picture, or only one team's in its own colours, then how scoring, chasing, the toss and player value changed, and a 2027 forecast |
+| **Matches** | Replay any match ball by ball in both teams' colours, or jump to the next big moment |
 | **Players** | Compare any two players, with ratings adjusted for era |
-| **Teams** | Follow all 15 franchises: rise and fall, seasons, best players, rivalries, records |
+| **Teams** | Rewind the league to any season, or switch between all 15 franchises: rise and fall, seasons, best players, rivalries, records |
 | **Model** | Read how the model works, how it was tested and what it does not know |
 
 | | |

@@ -26,8 +26,10 @@
       <select id="sort" aria-label="Order"><option value="date">In date order</option><option value="swing">Most dramatic first</option><option value="low">Biggest comebacks first</option></select>
       <div class="list" id="list" style="margin-top:6px"></div>
     </div>
-    <div><div class="board"><div class="sides" id="sides"></div><p class="now" id="now" aria-live="off"></p><div id="curve"></div>
-      <div class="play"><button class="btn" id="play">Play</button><input type="range" id="scrub" min="0" value="0" aria-label="Ball"></div></div>
+    <div><div class="board game"><div class="sides" id="sides"></div><div class="tug" id="tug" aria-hidden="true"><i></i><i></i></div>
+      <div class="inner"><p class="now" id="now" aria-live="off"></p><div class="stage"><div id="curve"></div><div id="flash" aria-hidden="true"></div></div>
+      <div class="play"><button class="btn" id="play">Play</button><input type="range" id="scrub" min="0" value="0" aria-label="Ball"></div>
+      <div class="chips more"><button id="big">Next big moment</button><span class="chips" role="group" aria-label="Speed" id="speed"><button data-ms="260" aria-pressed="false">Slow</button><button data-ms="110" aria-pressed="true">Normal</button><button data-ms="45" aria-pressed="false">Fast</button></span></div></div></div>
       <p class="note" id="meta"></p>
       <div class="ribbon" id="ribbon"></div>
       <h3 style="margin-top:38px" id="swingh">The balls that decided it</h3><div class="swings" id="swings"></div></div>

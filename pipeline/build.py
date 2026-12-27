@@ -158,7 +158,8 @@ for k in order:
     v = P[k]; tm = []
     for y, t in sorted(v["teams"]):
         if t not in tm: tm.append(t)
-    players.append(dict(id=k, n=names[k], t=tm, m=len(mats[k]), bat=v["bat"], bowl=v["bowl"],
+    most = max(tm, key=[t for _, t in v["teams"]].count)              # the team they played most innings for
+    players.append(dict(id=k, n=names[k], t=tm, c=most, m=len(mats[k]), bat=v["bat"], bowl=v["bowl"],
                         bo=v.get("batO"), wo=v.get("bowlO"), like=like.get(k, []), lk=style(k)[0]))
 dump("players.json", players)
 

@@ -56,12 +56,22 @@ export const $ = q => document.querySelector(q);
 
 export const fmt = n => Number(n).toLocaleString("en-IN");
 export const pct = p => { const v = p * 100; return v > 0 && v < 1 ? "<1%" : v > 99 && v < 100 ? ">99%" : `${Math.round(v)}%`; };
+/** A link clicked in the ordinary way, not opened in a new tab. */
+export const plain = e => !(e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);
 export const day = d => { const [y, m, n] = d.split("-").map(Number); return new Date(y, m - 1, n).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); };
 export const score = ([r, w]) => w === 10 ? `${r}` : `${r}/${w}`;
 export const overs = b => `${Math.floor(b / 6)}.${b % 6}`;
 export const scale = (d0, d1, r0, r1) => v => r0 + (v - d0) / (d1 - d0) * (r1 - r0);
 export const path = pts => pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join("");
 export const result = m => m.won ? `${m.won} won ${m.res.replace(/^Tied, won/, "")}`.replace("  ", " ") : m.res;
+
+export const calm = matchMedia("(prefers-reduced-motion:reduce)");
+/** Draw a chart from left to right the first time it is seen. Without support it is simply there. */
+export function reveal(...nodes) {
+  if (calm.matches || !window.IntersectionObserver) return;
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); e.target.classList.add("draws"); } }), { threshold: .25 });
+  nodes.forEach(n => io.observe(n));
+}
 
 /** Redraw a chart whenever its container changes width. */
 export function chart(node, draw) {
@@ -101,6 +111,7 @@ export function fail(e) {
 /** Clear any error and tell boot.js the page is alive. */
 export function ok() {
   document.documentElement.dataset.ready = "1";
+  requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.add("moves")));      // colours fade from now on, not on arrival
   document.querySelectorAll(".error").forEach(n => n.remove());
 }
 /** Draw one section. If it breaks, the rest of the page still works. */

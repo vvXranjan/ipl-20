@@ -180,6 +180,48 @@ class Site(unittest.TestCase):
         elif a < .8: page.keyboard.press(rng.choice(["Enter", "Escape", "ArrowDown", "Tab", "End"]))
         else: page.mouse.move(rng.randrange(1200), rng.randrange(700)); page.mouse.wheel(0, rng.randrange(-900, 900))
 
+    def test_teams_switch_in_place(self):
+        page = self.open(); self.visit(page, "team.html")
+        page.locator("#rewind").fill("2008"); expect(page.locator(".tcard.notyet h3", has_text="Gujarat Titans")).to_be_visible()
+        self.assertRegex(page.locator(".tcard").first.inner_text(), r"1 title\. Won 13 of 16"); page.locator("#rewind").fill(str(YEARS[-1])); self.assertEqual(page.locator(".tcard.notyet").count(), 0)
+        page.locator(".tcard", has_text="Mumbai Indians").click(); expect(page.locator("h1")).to_have_text("Mumbai Indians"); expect(page.locator(".sheet")).to_have_count(0); self.assertTrue(page.url.endswith("?t=MI"))
+        page.locator(".strip a[aria-label='Chennai Super Kings']").click(); expect(page.locator("h1")).to_have_text("Chennai Super Kings"); expect(page.locator(".strip [aria-current]")).to_have_text("CSK")
+        page.wait_for_function("getComputedStyle(document.querySelector('#nav')).backgroundColor === 'rgb(247, 198, 0)'")
+        page.go_back(); expect(page.locator("h1")).to_have_text("Mumbai Indians"); page.go_back(); expect(page.locator(".tcard")).to_have_count(len(TEAMS)); self.healthy(page, "switching teams")
+        for t in TEAMS[:6]: page.goto(self.base + "team.html"); page.locator(f".tcard[href$='={t}']").click(no_wait_after=True)
+        expect(page.locator("h1")).to_have_text(META["teams"][TEAMS[5]]); self.healthy(page, "quick switching")
+
+    def test_playing_the_seasons(self):
+        page = self.open(); self.visit(page, "team.html"); page.get_by_role("button", name="Play the seasons").click(); expect(page.locator(".rewind output")).to_have_text("2010", timeout=6000)
+        page.get_by_role("button", name="Pause").click(); y = page.locator(".rewind output").inner_text(); page.wait_for_timeout(1000); self.assertEqual(page.locator(".rewind output").inner_text(), y); self.healthy(page, "playing the seasons")
+
+    def test_replay_controls(self):
+        page = self.open(); self.visit(page, "match.html?id=1359487"); scrub = page.locator("#scrub")
+        page.locator("#big").click(); a = int(scrub.input_value()); page.locator("#big").click(); b = int(scrub.input_value()); self.assertLess(a, b); self.assertLess(b, int(scrub.get_attribute("max")))
+        page.evaluate("document.activeElement.blur()"); page.keyboard.press("ArrowRight"); self.assertEqual(int(scrub.input_value()), b + 1); page.keyboard.press("ArrowLeft"); self.assertEqual(int(scrub.input_value()), b)
+        expect(page.locator("#play")).to_have_text("Play")
+        for _ in range(60): page.locator("#big").click()
+        self.assertGreaterEqual(int(scrub.input_value()), 0); page.get_by_role("button", name="Fast").click(); expect(page.get_by_role("button", name="Fast")).to_have_attribute("aria-pressed", "true")
+        scrub.fill("0"); page.locator("#play").click(); page.wait_for_timeout(1500); self.assertGreater(int(scrub.input_value()), 3); self.healthy(page, "replay controls")
+
+    def test_opening_picture_by_team(self):
+        page = self.open(); self.visit(page, "index.html")
+        for t in TEAMS:
+            page.locator("#only").select_option(t); self.assertEqual(page.evaluate("document.querySelector('#tap canvas').width"), sum(t in (m["t1"], m["t2"]) for m in MATCH), t)
+        page.locator("#only").select_option("CSK"); page.locator("#tap canvas").focus(); page.keyboard.press("ArrowLeft"); expect(page.locator(".tip.on")).to_contain_text("CSK")
+        page.locator("#only").select_option(""); self.assertEqual(page.evaluate("document.querySelector('#tap canvas').width"), len(MATCH)); self.healthy(page, "opening picture")
+
+    def test_team_colours_can_be_read(self):
+        """Text on every team colour, in every possible fixture, has at least 4.5 to 1 contrast."""
+        page = self.open(); self.visit(page, "team.html")
+        low = page.evaluate("""async () => { const { look, pair } = await import('./js/look.js'), L = look(await (await fetch('data/meta.json')).json()), lin = v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+            const lum = c => [1, 3, 5].reduce((a, i, k) => a + [.2126, .7152, .0722][k] * lin(parseInt(c.slice(i, i + 2), 16) / 255), 0), con = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
+            const T = Object.keys(L), bad = []; for (const a of T) { if (con(L[a][2], '#fbf8f8') < 4.5) bad.push([a, 'mark']); for (const b of T) for (const [f, i] of pair(L[a], L[b])) if (con(f, i) < 4.5) bad.push([a, b, f, i]); } return bad; }""")
+        self.assertEqual(low, [])
+
+    def test_without_motion(self):
+        page = self.open(reduced_motion="reduce"); self.visit(page, "team.html"); page.locator("#rewind").fill("2012"); page.locator(".tcard").first.click(); expect(page.locator("h1")).to_have_text("Chennai Super Kings"); self.assertEqual(page.locator(".sheet").count(), 0); self.healthy(page, "without motion")
+
     def test_random_clicking(self):
         """A seeded monkey: clicks, types, scrolls and drags at random on every page."""
         rng = random.Random(20); page = self.open()
