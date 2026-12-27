@@ -66,12 +66,14 @@ function tapestry(bytes, matches, years, active) {
   label();
   const show = (i, y) => { const n = cols.length; at = Math.max(0, Math.min(n - 1, i)); const r = canvas.getBoundingClientRect(); cursor.style.left = `${(at + .5) / n * 100}%`; showTip(r.left + (at + .5) / n * r.width, y ?? r.top + 60, ...line(matches[cols[at]])); };
   const index = e => { const r = canvas.getBoundingClientRect(); return Math.max(0, Math.min(cols.length - 1, Math.floor((e.clientX - r.left) / r.width * cols.length))); };
-  canvas.addEventListener("pointermove", e => show(index(e), e.clientY));
-  canvas.addEventListener("pointerleave", hideTip); canvas.addEventListener("blur", hideTip);
+  let keyed = false;      // moving by keyboard: the note follows the picture when the page scrolls, where a pointer's note would close
+  addEventListener("scroll", () => keyed && show(at), { passive: true });
+  canvas.addEventListener("pointermove", e => { keyed = false; show(index(e), e.clientY); });
+  canvas.addEventListener("pointerleave", () => keyed || hideTip()); canvas.addEventListener("blur", () => { keyed = false; hideTip(); });
   canvas.addEventListener("click", e => open(matches[cols[index(e)]].id));
   canvas.addEventListener("keydown", e => {
     const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-    if (d) { e.preventDefault(); show(at + d * (e.shiftKey ? 20 : 1)); } else if (e.key === "Enter") open(matches[cols[at]].id);
+    if (d) { e.preventDefault(); keyed = true; show(at + d * (e.shiftKey ? 20 : 1)); } else if (e.key === "Enter") open(matches[cols[at]].id);
   });
 }
 

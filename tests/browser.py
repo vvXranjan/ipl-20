@@ -169,6 +169,7 @@ class Site(unittest.TestCase):
         box.focus(); page.keyboard.type("zzzz"); page.keyboard.press("ArrowDown"); page.keyboard.press("Enter"); page.keyboard.press("Escape"); expect(box).to_have_value("JJ Bumrah")
         self.healthy(page, "player search"); self.visit(page, "index.html"); page.locator("#tap canvas").focus()
         for k in ("ArrowLeft", "Shift+ArrowLeft", "ArrowRight"): page.keyboard.press(k)
+        expect(page.locator(".tip.on")).to_be_visible(); page.evaluate("() => new Promise(done => { addEventListener('scroll', () => requestAnimationFrame(() => done()), { once: true }); scrollBy({ top: scrollY > 60 ? -40 : 40, behavior: 'instant' }) })")
         expect(page.locator(".tip.on")).to_be_visible(); page.keyboard.press("Enter"); page.wait_for_url(re.compile(r"match\.html\?id=\d+")); self.errors.clear()
 
     def poke(self, page, rng):
