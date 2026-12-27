@@ -1,4 +1,4 @@
-import { $, h, s, load, loadMatches, loadMeta, TEAMS, chart, scale, path, fmt, pct, day, score, result, showTip, hideTip, fail, ok, part, reveal } from "./lib.js";
+import { $, h, s, load, loadMatches, loadMeta, TEAMS, chart, scale, path, fmt, pct, day, score, result, showTip, hideTip, fail, ok, part, reveal, calm } from "./lib.js";
 import { look, mix } from "./look.js";
 
 let LOOK = {};
@@ -19,7 +19,7 @@ function live(d, byId, node) {
     h("div", { class: "two", style: "margin-top:44px" }, h("div", null, h("h3", null, "Most runs"), table(["Batter", "Runs"], d.runs.map(r => who(r, "bat")))), h("div", null, h("h3", null, "Most wickets"), table(["Bowler", "Wickets"], d.wkts.map(r => who(r, "bowl"))))))));
 }
 
-function tapestry(bytes, matches, years) {
+function tapestry(bytes, matches, years, active) {
   const N = matches.length, canvas = $("#tap canvas"), cursor = $("#tap .cursor"), ctx = canvas.getContext("2d");
   const kinds = [["Sixes", 5, "#fff6ef"], ["Every outcome", null], ["Fours", 4, "#f0806f"], ["Wickets", 6, "#58e6d2"], ["Dot balls", 1, "#b5485a"]];
   const base = ["#430b17", "#571221", "#741d2e", "#8f2a3b", "#e26f60", "#fff6ef", "#58e6d2"];
@@ -42,7 +42,8 @@ function tapestry(bytes, matches, years) {
     chips.forEach(x => x.setAttribute("aria-pressed", String(x === e.currentTarget))); paint(k);
   } }, c && h("i", { style: `background:${c}` }), t));
   $("#filters").append(...chips);
-  const pickTeam = $("#only"); pickTeam.append(...Object.keys(LOOK).map(t => h("option", { value: t }, TEAMS[t])));
+  const strip = $("#only"), order = Object.keys(LOOK).sort((a, b) => active.includes(b) - active.includes(a));
+  strip.append(...["", ...order].map(t => h("button", { "data-t": t, "aria-pressed": String(!t), "aria-label": t ? TEAMS[t] : "All teams", title: TEAMS[t], style: t && `background:${LOOK[t][0]};color:${LOOK[t][1]}`, onclick: e => choose(t, e.currentTarget) }, t || "All")));
   let at = N - 1;
   const label = () => {
     const n = cols.length, every = Math.ceil(years.length / 7);
@@ -53,14 +54,16 @@ function tapestry(bytes, matches, years) {
     }));
   };
   const intro = $(".hero .top p").textContent;
-  const choose = () => {
-    team = LOOK[pickTeam.value] ? pickTeam.value : ""; cols = matches.map((m, i) => !team || m.t1 === team || m.t2 === team ? i : -1).filter(i => i >= 0); at = cols.length - 1;
+  const choose = (t, me) => {
+    for (const b of strip.children) b.setAttribute("aria-pressed", String(b === me));
+    strip.scrollTo({ left: me.offsetLeft - strip.offsetLeft - (strip.clientWidth - me.offsetWidth) / 2, behavior: calm.matches ? "instant" : "smooth" });
+    team = t; cols = matches.map((m, i) => !team || m.t1 === team || m.t2 === team ? i : -1).filter(i => i >= 0); at = cols.length - 1;
     const hero = $(".hero"), [f, ink] = team ? LOOK[team] : [], set = { "--field": f, "--hot": ink, "--rose": team && mix(ink, f, .82), "--aqua": ink };
     for (const n of [hero, $("#nav")]) for (const [k, v] of Object.entries(set)) team ? n.style.setProperty(k, v) : n.style.removeProperty(k);
     hero.classList.toggle("own", !!team); $(".hero .top p").textContent = team ? `Each column is one of the ${cols.length} matches ${TEAMS[team]} played, oldest on the left. Balls are marked only where they batted: first innings in the top half, chases below.` : intro;
     hideTip(); paint(now); label();
   };
-  pickTeam.addEventListener("change", choose); label();
+  label();
   const show = (i, y) => { const n = cols.length; at = Math.max(0, Math.min(n - 1, i)); const r = canvas.getBoundingClientRect(); cursor.style.left = `${(at + .5) / n * 100}%`; showTip(r.left + (at + .5) / n * r.width, y ?? r.top + 60, ...line(matches[cols[at]])); };
   const index = e => { const r = canvas.getBoundingClientRect(); return Math.max(0, Math.min(cols.length - 1, Math.floor((e.clientX - r.left) / r.width * cols.length))); };
   canvas.addEventListener("pointermove", e => show(index(e), e.clientY));
@@ -237,7 +240,7 @@ try {
   const [meta, story, matches, tap] = await Promise.all([loadMeta(), load("story.json"), loadMatches(), load("tapestry.bin")]);
   LOOK = look(meta);
   const byId = Object.fromEntries(matches.map(m => [m.id, m]));
-  [() => tapestry(new Uint8Array(tap), matches, meta.seasons), () => story.live && live(story.live, byId, $("#live")), () => heat(story.seasons), () => totals(story.seasons, matches), () => settle(story.seasons), () => toss(story.toss),
+  [() => tapestry(new Uint8Array(tap), matches, meta.seasons, meta.active), () => story.live && live(story.live, byId, $("#live")), () => heat(story.seasons), () => totals(story.seasons, matches), () => settle(story.seasons), () => toss(story.toss),
     () => comebacks(story, byId), () => forecast(story), () => champions(story.seasons), () => reveal($("#settle"), $("#forecast"), $("#totals"), ...[...document.querySelectorAll("#backs a")].map(a => a.lastElementChild))].forEach(part);
   const [chase, players] = await Promise.all([load("chase.bin"), load("players.json")]);
   part(() => calculator(new Uint8Array(chase), story.seasons)); part(() => value(players));

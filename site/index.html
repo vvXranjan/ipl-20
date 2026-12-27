@@ -19,13 +19,14 @@
 <main>
 <noscript><p class="error">This site draws its charts with JavaScript. Please turn it on to read the data.</p></noscript>
 <section class="hero">
+  <div class="strip" id="only" role="group" aria-label="Show one team"></div>
   <div class="top">
     <h1 data-t="hero.h">Every ball of nineteen seasons, before the twentieth</h1>
     <p data-t="hero.p">Each column is a match, from 2008 on the left to 2026 on the right. Read down it for 120 balls of one innings, then 120 of the reply. The bright marks are sixes: 10.7 a match in 2008, 19.3 in 2026.</p>
   </div>
   <div class="tap" id="tap"><canvas width="1" height="240" tabindex="0" role="img" aria-label="Every legal ball in IPL history, one column per match, coloured by outcome. Sixes become steadily denser after 2022. Use the left and right arrow keys to move between matches and Enter to open one."></canvas><div class="cursor"></div></div>
   <div class="years" id="years" aria-hidden="true"></div>
-  <div class="under"><div class="chips" id="filters" role="group" aria-label="Highlight an outcome"></div><label class="only">Show only <select id="only"><option value="">All teams</option></select></label><p class="note" style="margin:0">Pick any column to replay that match.</p></div>
+  <div class="under"><div class="chips" id="filters" role="group" aria-label="Highlight an outcome"></div><p class="note" style="margin:0">Pick any column to replay that match.</p></div>
 </section>
 
 <div id="live"></div>

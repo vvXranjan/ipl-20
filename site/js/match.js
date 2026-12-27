@@ -1,5 +1,5 @@
 import { $, h, s, load, loadMatches, loadMeta, TEAMS, chart, scale, path, pct, day, score, overs, result, fail, ok } from "./lib.js";
-import { look, pair, mix } from "./look.js";
+import { look, pair, marks, mix } from "./look.js";
 
 let LOOK, SIDE, speed = 110, matches, M, balls, names, at = 0, timer, redraw = () => {}, token = 0;
 const year = m => +m.date.slice(0, 4);
@@ -26,8 +26,8 @@ const tone = b => b[7] ? "bw" : b[4] === 6 ? "b6" : b[4] === 4 ? "b4" : b[5] ? "
 function seek(i) {
   at = Math.max(0, Math.min(balls.length - 1, i));
   const st = run[at], b = balls[at], wp = afterWp(at), end = at === balls.length - 1;
-  $("#sides").replaceChildren(...[0, 1].map(k => h("div", { style: `background:${SIDE[k][0]};color:${SIDE[k][1]}`, class: k === b[0] && !end && "in-play" }, h("span", null, TEAMS[k ? M.t2 : M.t1]), h("span", { class: "big" }, k && !b[0] ? "–" : score(st[k])),
-    h("span", null, k && !b[0] ? "yet to bat" : `${overs(st[k][2])} overs`, wp == null ? "" : ` · ${pct((k ? 1000 - wp : wp) / 1000)} to win`))));
+  $("#sides").replaceChildren(...[0, 1].map(k => h("div", { style: `background:${SIDE[k][0]};color:${SIDE[k][1]}`, class: k === b[0] && !end && "in-play" }, h("span", null, h("span", { class: "full" }, TEAMS[k ? M.t2 : M.t1]), h("span", { class: "code" }, k ? M.t2 : M.t1)), h("span", { class: "big" }, k && !b[0] ? "–" : score(st[k])),
+    h("span", null, h("span", { class: "bit" }, k && !b[0] ? "yet to bat" : `${overs(st[k][2])} overs`), wp == null ? "" : [h("span", { class: "sep" }, " · "), h("span", { class: "bit" }, `${pct((k ? 1000 - wp : wp) / 1000)} to win`)]))));
   $("#tug").hidden = wp == null; if (wp != null) $("#tug").firstChild.style.width = `${wp / 10}%`;
   const need = b[0] && M.target ? M.target - st[1][0] : 0;
   $("#now").textContent = end ? `${result(M)}. ${M.pom ? `Player of the match: ${M.pom}.` : ""}` : `${b[1]}.${balls.slice(0, at + 1).filter(z => z[0] === b[0] && z[1] === b[1] && !z[6]).length}  ${describe(at)}${need > 0 ? `. ${need} needed from ${M.maxBalls - st[1][2]}` : ""}`;
@@ -86,13 +86,13 @@ async function show(id, push) {
   let k = 0;
   $("#ribbon").replaceChildren(...[0, 1].filter(z => balls.some(b => b[0] === z)).map(z => {
     const by = []; balls.forEach(b => { if (b[0] === z) (by[b[1]] = by[b[1]] || []).push(b); });
-    const [own, ink] = LOOK[z ? m.t2 : m.t1];
+    const [own, ink] = SIDE[z ? 1 : 0];
     return h("div", { style: `--six:${own};--sixink:${ink};--four:${mix(own, "#ffffff", .42)};--one:${mix(own, "#ffffff", .17)}` }, h("h3", null, `${TEAMS[z ? m.t2 : m.t1]} innings`), h("div", { class: "row" }, by.filter(Boolean).map(o => h("div", { class: "over" }, o.map(b => { const i = k++; return h("button", { class: tone(b), title: describe(i), "aria-label": `Over ${b[1] + 1}: ${describe(i)}`, onclick: () => { stop(); seek(i); } }, label(b)); })))));
   }));
   const wp = balls[0][9] != null;
   $("#swingh").hidden = !wp;
   $("#swings").replaceChildren(...(wp ? balls.map((b, i) => ({ i, d: afterWp(i) - b[9] })).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 5).map(({ i, d }) =>
-    h("button", { onclick: () => { stop(); seek(i); $("#sides").scrollIntoView({ block: "center" }); } }, h("b", { style: `color:${LOOK[d > 0 ? m.t1 : m.t2][2]}` }, `+${Math.round(Math.abs(d) / 10)}`), h("span", null, `${describe(i)}. Points of win probability to ${d > 0 ? m.t1 : m.t2}, ${balls[i][0] ? "chase" : "first innings"}, over ${balls[i][1] + 1}.`))) : []));
+    h("button", { onclick: () => { stop(); seek(i); $("#sides").scrollIntoView({ block: "center" }); } }, h("b", { style: `color:${marks(LOOK[m.t1], LOOK[m.t2])[d > 0 ? 0 : 1]}` }, `+${Math.round(Math.abs(d) / 10)}`), h("span", null, `${describe(i)}. Points of win probability to ${d > 0 ? m.t1 : m.t2}, ${balls[i][0] ? "chase" : "first innings"}, over ${balls[i][1] + 1}.`))) : []));
   at = balls.length - 1;
   if (!drawn) { drawn = true; redraw = chart($("#curve"), curve); }
   seek(at); stop(); mark();
@@ -105,7 +105,7 @@ function list() {
   if (o === "swing") r = r.filter(m => m.swing != null).sort((a, b) => b.swing - a.swing);
   if (o === "low") r = r.filter(m => m.low != null).sort((a, b) => a.low - b.low);
   const n = r.length; r = r.slice(0, 120);
-  $("#list").replaceChildren(...(n ? r.map(m => h("button", { "data-id": m.id, onclick: () => show(m.id, true).catch(fail) }, h("i", { class: "flag", style: `background:linear-gradient(${LOOK[m.t1][0]} 50%,${LOOK[m.t2][0]} 50%)` }), `${m.t1} ${score(m.scores[0])} v ${m.t2}${m.scores[1] ? " " + score(m.scores[1]) : ""}`, h("small", null, `${m.stage ? m.stage + ", " : ""}${day(m.date)}. ${o === "low" ? `Came back from ${(m.low * 100).toFixed(1)}%` : result(m)}`))) : [h("p", { class: "note" }, "These two filters have no matches in common.")]),
+  $("#list").replaceChildren(...(n ? r.map(m => h("button", { "data-id": m.id, onclick: () => show(m.id, true).catch(fail) }, h("i", { class: "flag", style: `background:linear-gradient(${pair(LOOK[m.t1], LOOK[m.t2]).map(c => `${c[0]} 50%`)})` }), `${m.t1} ${score(m.scores[0])} v ${m.t2}${m.scores[1] ? " " + score(m.scores[1]) : ""}`, h("small", null, `${m.stage ? m.stage + ", " : ""}${day(m.date)}. ${o === "low" ? `Came back from ${(m.low * 100).toFixed(1)}%` : result(m)}`))) : [h("p", { class: "note" }, "These two filters have no matches in common.")]),
     n > 120 ? h("p", { class: "note" }, `Showing 120 of ${n}. Pick a season or team to narrow it.`) : "");
   mark();
 }

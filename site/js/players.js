@@ -65,7 +65,7 @@ function update() {
   pair(a, b).forEach(([bg, ink], j) => { const box = $(j ? "#cb" : "#ca"); box.style.cssText = `background:${bg};color:${ink}`; box.querySelector("small").textContent = `Mostly ${TEAMS[(j ? B : A).c]}`; });
   document.querySelectorAll("#mode button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.m === mode)));
   const ta = total(A), tb = total(B), get = (d, t) => typeof d === "function" ? d(t) : t[d];
-  $("#stats").replaceChildren(...DEF[mode].flatMap(([n, d, f, dir], i) => { const a = ta[0] ? get(d, ta) : NaN, b = tb[0] ? get(d, tb) : NaN, w = i ? Math.sign(a - b) * dir : 0; return [h("b", { class: w > 0 && "win" }, isNaN(a) ? "–" : f(a)), h("span", { class: "lab" }, n), h("b", { class: w < 0 && "win" }, isNaN(b) ? "–" : f(b))]; }));
+  $("#stats").replaceChildren(h("div", { class: "who" }, h("b", null, A.n), h("b", null, B.n)), ...DEF[mode].flatMap(([n, d, f, dir], i) => { const a = ta[0] ? get(d, ta) : NaN, b = tb[0] ? get(d, tb) : NaN, w = i ? Math.sign(a - b) * dir : 0; return [h("b", { class: w > 0 && "win" }, isNaN(a) ? "–" : f(a)), h("span", { class: "lab" }, n), h("b", { class: w < 0 && "win" }, isNaN(b) ? "–" : f(b))]; }));
   $("#statnote").textContent = NOTE[mode];
   const duels = [duel(A, B), duel(B, A)].filter(Boolean); $("#h2h").textContent = duels.join(" ") || (A === B ? "Pick two different players to compare them." : `${A.n} and ${B.n} have not faced each other for 12 balls or more.`);
   $("#t1").textContent = mode === "bat" ? "Runs by season" : "Wickets by season"; $("#t2").textContent = mode === "bat" ? "Strike rate by over of the innings" : "Economy by over of the innings";

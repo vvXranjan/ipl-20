@@ -208,20 +208,31 @@ class Site(unittest.TestCase):
     def test_opening_picture_by_team(self):
         page = self.open(); self.visit(page, "index.html")
         for t in TEAMS:
-            page.locator("#only").select_option(t); self.assertEqual(page.evaluate("document.querySelector('#tap canvas').width"), sum(t in (m["t1"], m["t2"]) for m in MATCH), t)
-        page.locator("#only").select_option("CSK"); page.locator("#tap canvas").focus(); page.keyboard.press("ArrowLeft"); expect(page.locator(".tip.on")).to_contain_text("CSK")
-        page.locator("#only").select_option(""); self.assertEqual(page.evaluate("document.querySelector('#tap canvas').width"), len(MATCH)); self.healthy(page, "opening picture")
+            page.locator(f"#only [data-t={t}]").click(); self.assertEqual(page.evaluate("document.querySelector('#tap canvas').width"), sum(t in (m["t1"], m["t2"]) for m in MATCH), t)
+        page.locator("#only [data-t=CSK]").click(); expect(page.locator("#only [aria-pressed=true]")).to_have_text("CSK"); page.locator("#tap canvas").focus(); page.keyboard.press("ArrowLeft"); expect(page.locator(".tip.on")).to_contain_text("CSK")
+        page.locator("#only button").first.click(); self.assertEqual(page.evaluate("document.querySelector('#tap canvas').width"), len(MATCH)); self.healthy(page, "opening picture")
 
     def test_team_colours_can_be_read(self):
-        """Text on every team colour, in every possible fixture, has at least 4.5 to 1 contrast."""
+        """Text on every team colour, in every possible fixture, has at least 4.5 to 1 contrast, and the two sides never look alike."""
         page = self.open(); self.visit(page, "team.html")
-        low = page.evaluate("""async () => { const { look, pair } = await import('./js/look.js'), L = look(await (await fetch('data/meta.json')).json()), lin = v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+        low = page.evaluate("""async () => { const { look, pair, marks } = await import('./js/look.js'), L = look(await (await fetch('data/meta.json')).json()), lin = v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
             const lum = c => [1, 3, 5].reduce((a, i, k) => a + [.2126, .7152, .0722][k] * lin(parseInt(c.slice(i, i + 2), 16) / 255), 0), con = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
-            const T = Object.keys(L), bad = []; for (const a of T) { if (con(L[a][2], '#fbf8f8') < 4.5) bad.push([a, 'mark']); for (const b of T) for (const [f, i] of pair(L[a], L[b])) if (con(f, i) < 4.5) bad.push([a, b, f, i]); } return bad; }""")
+            const T = Object.keys(L), bad = []; for (const a of T) { if (con(L[a][2], '#fbf8f8') < 4.5) bad.push([a, 'mark']); for (const b of T) { const [p, q] = pair(L[a], L[b]), v = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)); for (const [f, i] of [p, q]) if (con(f, i) < 4.5) bad.push([a, b, f, i]);
+                for (const c of marks(L[a], L[b])) if (con(c, '#fbf8f8') < 4.5) bad.push([a, b, 'mark', c]); if (Math.hypot(...v(p[0]).map((x, i) => x - v(q[0])[i])) < 95) bad.push([a, b, 'alike', p[0], q[0]]); } } return bad; }""")
         self.assertEqual(low, [])
 
     def test_without_motion(self):
         page = self.open(reduced_motion="reduce"); self.visit(page, "team.html"); page.locator("#rewind").fill("2012"); page.locator(".tcard").first.click(); expect(page.locator("h1")).to_have_text("Chennai Super Kings"); self.assertEqual(page.locator(".sheet").count(), 0); self.healthy(page, "without motion")
+
+    def test_small_phones_show_everything(self):
+        """Whole player names and one-line scores, even with the longest of each."""
+        page = self.open(viewport={"width": 320, "height": 640}); self.visit(page, "players.html")
+        longest = max(json.load(open(os.path.join(ROOT, "site/data/players.json"), encoding="utf-8")), key=lambda p: len(p["n"])); box = page.locator("#cb-i")
+        box.focus(); box.fill(longest["n"]); page.keyboard.press("Enter"); expect(box).to_have_value(longest["n"])
+        self.assertTrue(box.evaluate("e => e.scrollWidth <= e.clientWidth")); self.healthy(page, longest["n"])
+        for m in (max(MATCH, key=lambda m: m["scores"][0][0]), MATCH[-1]):
+            self.visit(page, f"match.html?id={m['id']}"); page.locator("#scrub").fill(page.locator("#scrub").get_attribute("max"))
+            self.assertEqual(page.evaluate("[...document.querySelectorAll('#sides > div')].filter(d => d.scrollWidth > d.clientWidth || [...d.querySelectorAll('.big, .bit, .code')].some(e => e.getClientRects().length > 1 && getComputedStyle(e).display === 'inline')).length"), 0); self.healthy(page, m["id"])
 
     def test_random_clicking(self):
         """A seeded monkey: clicks, types, scrolls and drags at random on every page."""
