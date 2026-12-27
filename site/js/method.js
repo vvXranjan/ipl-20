@@ -7,21 +7,24 @@ function scorecard(c) {
     : few ? `${n} match${n === 1 ? "" : "es"} graded, too few to judge`
     : c.lead[1] < 0 ? (c.done ? "It beat logistic regression" : "Ahead of logistic regression so far")
     : c.lead[0] > 0 ? (c.done ? "It lost to logistic regression" : "Behind logistic regression so far")
-    : `${gap < 0 ? "Slightly ahead" : gap > 0 ? "Slightly behind" : "Level"}${c.done ? "" : " so far"}, and it could be chance`;
+    : `${gap < 0 ? "Slightly ahead of" : gap > 0 ? "Slightly behind" : "Level with"} logistic regression${c.done ? "" : " so far"}, and it could be chance`;
   const cells = (tag, r) => h("tr", null, r.map((v, i) => h(tag, { class: i && "num" }, v)));
   const table = (head, rows) => h("div", { class: "scroll", style: "margin-top:24px" }, h("table", null, h("thead", null, cells("th", head)), h("tbody", null, rows.map(r => cells("td", r)))));
-  const names = { sim: "Ball by ball", logit: "Logistic regression", constant: "Constant guess" };
+  const R = c.rival, names = { sim: "Ball by ball", ...(R && { rival: "Challenger" }), logit: "Logistic regression", constant: "Constant guess" }, ci = v => v.map(x => (x > 0 ? "+" : "") + x.toFixed(4)).join(" to ");
+  const edge = R && n && S.rival.all - S.sim.all, duel = !R || few ? null : R.lead[1] < 0 ? `The challenger ${c.done ? "beat" : "is ahead of"} this model.` : R.lead[0] > 0 ? `The challenger ${c.done ? "lost to" : "is behind"} this model.` : `The challenger ${c.done ? "finished" : "is"} ${edge < 0 ? "slightly ahead of" : edge > 0 ? "slightly behind" : "level with"} this model, and it could be chance.`;
   return h("section", { class: "band", style: "padding-top:0" }, h("div", { class: "in" },
     h("h2", null, `The ${c.y} scorecard`),
-    h("p", { class: "lede" }, `This model was frozen on ${day(c.frozen)}, before IPL ${c.y} began, along with two simpler ones. Each match with a normal result grades all three, and the outcome stays here whether it is good or bad.`),
+    h("p", { class: "lede" }, `This model was frozen on ${day(c.frozen)}, before IPL ${c.y} began, along with two simpler ones. Each match with a normal result grades ${R ? "them all" : "all three"}, and the outcome stays here whether it is good or bad.`),
+    R ? h("p", { style: "margin-top:16px" }, h("b", null, "The challenger"), h("span", null, ` is a second design, frozen on ${day(R.frozen)}. It learned from ${fmt(R.learned)} matches in the IPL, other T20 leagues and internationals, and it also knows the players, the venue and team form. It did better in other leagues but not on past IPL seasons, so this season puts them side by side.`)) : null,
     h("h3", { class: "verdict", style: "margin-top:30px" }, verdict),
     n ? table(["Log loss, lower is better", "Both innings", "First innings", "Chase"], Object.keys(names).map(k => [k === "sim" ? h("b", null, names[k]) : names[k], f3(S[k].all), f3(S[k].first), f3(S[k].chase)])) : null,
-    n && !few ? h("p", { class: "note" }, `Difference from logistic regression: ${gap > 0 ? "+" : ""}${gap.toFixed(4)}, 95% interval ${c.lead.map(v => (v > 0 ? "+" : "") + v.toFixed(4)).join(" to ")}. Below zero favours this model.`) : null,
+    n && !few ? h("p", { class: "note" }, `Difference from logistic regression: ${gap > 0 ? "+" : ""}${gap.toFixed(4)}, 95% interval ${ci(c.lead)}. Below zero favours this model.`) : null,
+    duel ? h("p", { class: "note" }, h("b", null, duel), h("span", null, ` Difference: ${edge > 0 ? "+" : ""}${edge.toFixed(4)}, 95% interval ${ci(R.lead)}. Below zero favours the challenger.`)) : null,
     h("p", { class: "note" }, n ? `${n} of ${c.played} matches graded.${left ? " The rest had no winner in normal play or were decided by D/L." : ""} ` : c.played ? "The matches so far had no winner in normal play or were decided by D/L. " : c.done ? "" : "Grading starts with the first match. ",
-      h("a", { href: `https://github.com/vvXranjan/ipl-20/tree/main/frozen` }, "The rules and the frozen model"), h("span", null, `, fingerprint ${c.id.slice(0, 12)}.`)),
-    n ? h("details", null, h("summary", null, "Every graded match"), table(["Match", "Winner", "Odds on the winner at the break", "This model", "Logistic regression"],
-      c.rows.slice().reverse().map(([id, date, a, b, won, p, , x, y]) => [h("a", { href: `match.html?id=${encodeURIComponent(id)}` }, `${a} v ${b}, ${day(date)}`), won, pct(p), f3(x), f3(y)])),
-      h("p", { class: "note" }, "The last two columns are each match's log loss. The break is the moment before the chase begins.")) : null));
+      h("a", { href: `https://github.com/vvXranjan/ipl-20/tree/main/frozen` }, `The rules and the frozen model${R ? "s" : ""}`), h("span", null, `, fingerprint ${c.id.slice(0, 12)}${R ? `, challenger ${R.id.slice(0, 12)}` : ""}.`)),
+    n ? h("details", null, h("summary", null, "Every graded match"), table(["Match", "Winner", "Odds on the winner at the break", "This model", "Logistic regression", ...(R ? ["Challenger"] : [])],
+      c.rows.slice().reverse().map(([id, date, a, b, won, p, , x, y, z]) => [h("a", { href: `match.html?id=${encodeURIComponent(id)}` }, `${a} v ${b}, ${day(date)}`), won, pct(p), f3(x), f3(y), ...(R ? [f3(z)] : [])])),
+      h("p", { class: "note" }, `The last ${R ? "three" : "two"} columns are each match's log loss. The break is the moment before the chase begins.`)) : null));
 }
 
 (async () => {

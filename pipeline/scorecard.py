@@ -1,9 +1,10 @@
 """Grade each frozen model on the season it was frozen for. The rules are in frozen/README.md."""
 import glob, hashlib, json, os
 import numpy as np
-import ballsim as B, load as L, model as M
+import ballsim as B, challenger as H, load as L, model as M
 
 FOLDER = os.path.join(L.ROOT, "frozen")
+MODELS = os.path.join(FOLDER, "[0-9][0-9][0-9][0-9].json")      # each may have a challenger beside it: <season>-challenger.json
 ENOUGH = 10            # graded matches before an interval means anything
 # Made-up situations whose odds are stored with the model, so a later change to the code cannot quietly change its answers.
 # innings, score, wickets, balls gone, balls allowed, target, average innings
@@ -40,25 +41,32 @@ def grade(path, C, done):
     D, matches, code, year = C["D"], C["matches"], C["teams"][0], F["season"]
     card = dict(y=year, frozen=F["frozen"], through=F["through"], learned=F["matches"], id=fingerprint(path), done=year in done,
                 played=sum(m["season"] == year for m in matches), graded=0, rows=[])
+    rival = path[:-5] + "-challenger.json"
+    if os.path.exists(rival):
+        with open(rival, encoding="utf-8") as f: R = json.load(f)
+        card["rival"] = dict(frozen=R["frozen"], through=R["through"], learned=R["matches"], id=fingerprint(rival))
     ok = np.array([C["usable"][k] and m["season"] == year and m["winner"] is not None for k, m in enumerate(matches)])
     r = np.where(ok[D["m"]])[0]
     if not len(r): return card
     k, inn = D["m"][r], D["inn"][r]
     col = lambda f: np.array([f(m) for m in matches])[k]
     P = odds(F, inn, D["s0"][r], D["w0"][r], D["b0"][r], col(lambda m: m["max_balls"]), col(lambda m: m["target"] or 0), C["env"][k])
+    if "rival" in card: P["rival"] = H.grade(H.unpack(R), C, year)[r]
     second = col(lambda m: m["winner"] == m["t2"]); y = np.where(inn == 1, second, ~second).astype(float)
     loss = {n: M.logloss(y, p) for n, p in P.items()}
     card["score"] = {n: dict(all=float(loss[n].mean()), first=float(loss[n][inn == 0].mean()), chase=float(loss[n][inn == 1].mean())) for n in P}
     ids, g = np.unique(k, return_inverse=True); n = np.bincount(g); card["graded"] = len(ids)
     if len(ids) >= ENOUGH:                                   # resample whole matches
-        t, pick = np.bincount(g, loss["sim"] - loss["logit"]), np.random.default_rng(20).integers(0, len(n), (2000, len(n)))
-        card["lead"] = [float(x) for x in np.percentile(t[pick].sum(1) / n[pick].sum(1), [2.5, 97.5])]
+        pick = np.random.default_rng(20).integers(0, len(n), (2000, len(n)))
+        def interval(a, b): t = np.bincount(g, loss[a] - loss[b]); return [float(x) for x in np.percentile(t[pick].sum(1) / n[pick].sum(1), [2.5, 97.5])]
+        card["lead"] = interval("sim", "logit")
+        if "rival" in card: card["rival"]["lead"] = interval("rival", "sim")
     each = {m: np.bincount(g, v) / n for m, v in loss.items()}
     for j, i in enumerate(ids):
         m = matches[i]; brk = np.where((k == i) & (inn == 1))[0][0]; p = P["sim"][brk]
         card["rows"].append([m["id"], m["date"], code[m["t1"]], code[m["t2"]], code[m["winner"]], round(float(p if m["winner"] == m["t2"] else 1 - p), 3),
-                             int(n[j]), round(float(each["sim"][j]), 4), round(float(each["logit"][j]), 4)])
+                             int(n[j]), round(float(each["sim"][j]), 4), round(float(each["logit"][j]), 4)] + ([round(float(each["rival"][j]), 4)] if "rival" in each else []))
     return card
 
 
-def cards(C, done): return [grade(p, C, done) for p in sorted(glob.glob(os.path.join(FOLDER, "*.json")), reverse=True)]
+def cards(C, done): return [grade(p, C, done) for p in sorted(glob.glob(MODELS), reverse=True)]

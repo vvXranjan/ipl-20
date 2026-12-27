@@ -56,7 +56,8 @@ clearly helped on 2,315 fresh matches from other leagues (0.496 against 0.506), 
 
 **Graded in public.** The model was [frozen on 27 December 2026](frozen/README.md), with its rules, before any ball of IPL 2027. Each
 2027 match with a normal result will grade it against two simpler models frozen the same day, on the
-[Model page](https://vvxranjan.github.io/ipl-20/model.html), whether the result is good or bad.
+[Model page](https://vvxranjan.github.io/ipl-20/model.html), whether the result is good or bad. A
+[challenger](frozen/README.md#the-challenger) that also knows the players, venue and team form was frozen the same day, and is graded on the same matches.
 
 ## Staying up to date
 
@@ -84,13 +85,13 @@ pipeline/fetch.py    gets and checks the newest archive
 pipeline/load.py     one row per delivery, franchise and venue names merged
 pipeline/ballsim.py  the win-probability model
 pipeline/model.py    baselines and evaluation metrics
-pipeline/freeze.py   stores the model before a season; scorecard.py grades it
+pipeline/freeze.py   stores the model before a season; scorecard.py grades it, and challenger.py runs its rival
 pipeline/train.py    rolling evaluation, then odds for every past ball
 pipeline/build.py    ratings, forecast and site/data
 pipeline/copy_text.py  sentences and headlines written from the data
 site/                the static site
 serve.py             small local server
-frozen/              the frozen model and the grading rules
+frozen/              the two frozen models and the grading rules
 experiments/         ideas tested against a rule set in advance, kept or not
 tests/               the suites below
 ```

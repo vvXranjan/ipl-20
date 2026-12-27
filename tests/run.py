@@ -48,13 +48,14 @@ def full_first(y):
 
 # SHA-256 of every frozen model. A frozen model never changes, so neither do these.
 FROZEN = {2027: "d4e735ee7a3170c0e4e408bccf2af5ae7b0408e9318b0ec177f847cad801ba25"}
+CHALLENGERS = {2027: "cb50e8b683d714f6ae6b9a59498a01c0c3b9c7d4b3588689a8408a0f91efd8f6"}
 
 
 class Scorecard(unittest.TestCase):
     def test_frozen_models_are_untouched(self):
-        folder = os.path.join(ROOT, "frozen"); self.assertEqual({f for f in os.listdir(folder) if f.endswith(".json")}, {f"{y}.json" for y in FROZEN})
-        for y, sha in FROZEN.items():
-            with open(os.path.join(folder, f"{y}.json"), "rb") as f: raw = f.read()
+        folder = os.path.join(ROOT, "frozen"); self.assertEqual({f for f in os.listdir(folder) if f.endswith(".json")}, {f"{y}.json" for y in FROZEN} | {f"{y}-challenger.json" for y in CHALLENGERS})
+        for y, name, sha in [(y, f"{y}.json", s) for y, s in FROZEN.items()] + [(y, f"{y}-challenger.json", s) for y, s in CHALLENGERS.items()]:
+            with open(os.path.join(folder, name), "rb") as f: raw = f.read()
             self.assertEqual(hashlib.sha256(raw).hexdigest(), sha); F = json.loads(raw)
             self.assertEqual(F["season"], y); self.assertLess(F["through"], str(y)); self.assertLess(F["frozen"], str(y))
 
@@ -69,8 +70,9 @@ class Scorecard(unittest.TestCase):
                 self.assertEqual(META["teams"][r[4]], want[r[0]]["info"]["outcome"]["winner"]); self.assertTrue(0 < r[5] < 1)
                 self.assertEqual(r[6], sum(len(o["deliveries"]) for i in want[r[0]]["innings"][:2] for o in i["overs"]))
             if want:                                                 # the headline is the average of the matches listed, ball by ball
-                for k, j in (("sim", 7), ("logit", 8)): self.assertAlmostEqual(sum(r[6] * r[j] for r in c["rows"]) / sum(r[6] for r in c["rows"]), c["score"][k]["all"], places=3)
-            self.assertEqual("lead" in c, len(want) >= 10)
+                for k, j in [("sim", 7), ("logit", 8)] + [("rival", 9)] * (c["y"] in CHALLENGERS): self.assertAlmostEqual(sum(r[6] * r[j] for r in c["rows"]) / sum(r[6] for r in c["rows"]), c["score"][k]["all"], places=3)
+            self.assertEqual("lead" in c, len(want) >= 10); self.assertEqual(c.get("rival", {}).get("id"), CHALLENGERS.get(c["y"]))
+            if "rival" in c: self.assertEqual("lead" in c["rival"], len(want) >= 10)
 
 
 class Data(unittest.TestCase):

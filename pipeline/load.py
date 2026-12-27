@@ -75,7 +75,7 @@ def load():
         max_balls = int(overs) * 6 + round((overs % 1) * 10)
         rec = dict(
             id=mid, date=i["dates"][0], season=int(i["dates"][0][:4]), t1=first, t2=second,
-            venue=venue_name(i["venue"]), city=i.get("city") or venue_name(i["venue"]).split()[0],
+            venue=venue_name(i["venue"]), ground=i["venue"].split(",")[0].replace(".", ""), city=i.get("city") or venue_name(i["venue"]).split()[0],
             stage=i.get("event", {}).get("stage"), no=i.get("event", {}).get("match_number"),
             toss=i["toss"]["winner"], toss_dec=i["toss"]["decision"],
             winner=out.get("winner"), eliminator=out.get("eliminator"),

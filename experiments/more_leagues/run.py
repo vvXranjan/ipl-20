@@ -44,8 +44,9 @@ def final(name, extra=(), yrs=range(2014, 2027)):
     def f(q):
         b = np.column_stack([np.ones(q.sum()), B.stack(A[q], left[q])]); i = inn[q][:, None]; return np.column_stack([b * (i == 0), b * (i == 1)] + [F[e][q] for e in extra])
     for yr in yrs:
-        a, t = np.isfinite(A) & (SE < yr), np.isfinite(A) & (SE == yr); m = LogisticRegression(C=100., max_iter=800, fit_intercept=False).fit(f(a), y[a]); Q[t] = m.predict_proba(f(t))[:, 1]
-    final.w = m.coef_[0][6:].round(2); return Q
+        a, t = np.isfinite(A) & (SE < yr), np.isfinite(A) & (SE == yr); m = LogisticRegression(C=100., max_iter=800, fit_intercept=False).fit(f(a), y[a])
+        if t.any(): Q[t] = m.predict_proba(f(t))[:, 1]
+    final.coef = m.coef_[0]; final.w = final.coef[8:].round(2); return Q
 
 
 if __name__ == "__main__":
