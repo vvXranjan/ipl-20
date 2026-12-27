@@ -5,3 +5,4 @@ __pycache__/
 data/raw/
 data/cache.pkl
 experiments/better_model/cache/
+data/leagues/
