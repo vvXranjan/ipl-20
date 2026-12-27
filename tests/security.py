@@ -1,5 +1,5 @@
 """Static and server-level security checks. Standard library only: python3 tests/security.py"""
-import glob, http.client, io, json, os, re, sys, threading, unittest, zipfile
+import glob, html.parser, http.client, io, json, os, re, sys, threading, unittest, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -9,6 +9,24 @@ import fetch, serve
 read = lambda f: open(f, encoding="utf-8").read()
 PAGES = [f for f in glob.glob(os.path.join(ROOT, "site", "*.html"))]
 SCRIPTS = glob.glob(os.path.join(ROOT, "site", "js", "*.js"))
+
+
+class Markup(html.parser.HTMLParser):
+    """Collects inline scripts, scripts that are not our own files, and on... attributes."""
+    def __init__(self): super().__init__(); self.found, self.inside = [], False
+    def handle_starttag(self, tag, attrs):
+        self.found += [f"{tag} {k}" for k, _ in attrs if k.startswith("on")]
+        if tag == "script":
+            self.inside = True; src = dict(attrs).get("src")
+            if src and not re.fullmatch(r"js/[a-z]+\.js", src): self.found.append(f"script {src}")
+    def handle_endtag(self, tag):
+        if tag == "script": self.inside = False
+    def handle_data(self, data):
+        if self.inside and data.strip(): self.found.append("inline script")
+
+
+def unsafe_markup(text):
+    p = Markup(); p.feed(text); p.close(); return p.found
 
 
 class Source(unittest.TestCase):
@@ -25,11 +43,13 @@ class Source(unittest.TestCase):
             if script: self.assertEqual(script[1].strip(), "'self'", f)
 
     def test_no_inline_or_third_party_scripts(self):
-        for f in PAGES:
-            for attrs, body in re.findall(r"<script([^>]*)>(.*?)</script>", read(f), re.S):
-                self.assertEqual(body.strip(), "", f)
-                self.assertRegex(attrs, r'src="js/[a-z]+\.js"')
-            self.assertIsNone(re.search(r"<[^>]+\son[a-z]+=", read(f)), f)
+        for f in PAGES: self.assertEqual(unsafe_markup(read(f)), [], f)
+
+    def test_unsafe_markup_is_noticed(self):
+        for bad in ("<script>x()</script>", "<SCRIPT>x()</SCRIPT >", "<script src='https://other.example/a.js'></script>", "<script\nsrc=//other.example/a.js></script>",
+                    "<img src=x onerror=x()>", "<IMG SRC=x\nOnError = 'x()'>", "<svg/onload=x()>", "<script src='js/story.js'>x()</script>"):
+            self.assertTrue(unsafe_markup(bad), bad)
+        self.assertEqual(unsafe_markup('<script type="module" src="js/story.js"></script><p class="on">one</p>'), [])
 
     def test_nothing_is_stored_or_sent(self):
         for f in SCRIPTS: self.assertIsNone(re.search(r"localStorage|sessionStorage|document\.cookie|sendBeacon|XMLHttpRequest|WebSocket", read(f)), f)
