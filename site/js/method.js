@@ -1,4 +1,29 @@
-import { $, h, s, load, chart, scale, path, fmt, showTip, hideTip, fail, ok } from "./lib.js";
+import { $, h, s, load, chart, scale, path, fmt, pct, day, showTip, hideTip, fail, ok, part } from "./lib.js";
+
+/** How a model frozen before a season is doing in it. The rules are in frozen/README.md. */
+function scorecard(c) {
+  const n = c.graded, few = n < 10, S = c.score, gap = n && S.sim.all - S.logit.all, left = c.played - n, f3 = v => v.toFixed(3);
+  const verdict = !n ? (c.done ? "No match could be graded" : "No matches graded yet")
+    : few ? `${n} match${n === 1 ? "" : "es"} graded, too few to judge`
+    : c.lead[1] < 0 ? (c.done ? "It beat logistic regression" : "Ahead of logistic regression so far")
+    : c.lead[0] > 0 ? (c.done ? "It lost to logistic regression" : "Behind logistic regression so far")
+    : `${gap < 0 ? "Slightly ahead" : gap > 0 ? "Slightly behind" : "Level"}${c.done ? "" : " so far"}, and it could be chance`;
+  const cells = (tag, r) => h("tr", null, r.map((v, i) => h(tag, { class: i && "num" }, v)));
+  const table = (head, rows) => h("div", { class: "scroll", style: "margin-top:24px" }, h("table", null, h("thead", null, cells("th", head)), h("tbody", null, rows.map(r => cells("td", r)))));
+  const names = { sim: "Ball by ball", logit: "Logistic regression", constant: "Constant guess" };
+  return h("section", { class: "band", style: "padding-top:0" }, h("div", { class: "in" },
+    h("h2", null, `The ${c.y} scorecard`),
+    h("p", { class: "lede" }, `This model was frozen on ${day(c.frozen)}, before IPL ${c.y} began, along with two simpler ones. Each match with a normal result grades all three, and the outcome stays here whether it is good or bad.`),
+    h("h3", { class: "verdict", style: "margin-top:30px" }, verdict),
+    n ? table(["Log loss, lower is better", "Both innings", "First innings", "Chase"], Object.keys(names).map(k => [k === "sim" ? h("b", null, names[k]) : names[k], f3(S[k].all), f3(S[k].first), f3(S[k].chase)])) : null,
+    n && !few ? h("p", { class: "note" }, `Difference from logistic regression: ${gap > 0 ? "+" : ""}${gap.toFixed(4)}, 95% interval ${c.lead.map(v => (v > 0 ? "+" : "") + v.toFixed(4)).join(" to ")}. Below zero favours this model.`) : null,
+    h("p", { class: "note" }, n ? `${n} of ${c.played} matches graded.${left ? " The rest had no winner in normal play or were decided by D/L." : ""} ` : c.played ? "The matches so far had no winner in normal play or were decided by D/L. " : c.done ? "" : "Grading starts with the first match. ",
+      h("a", { href: `https://github.com/vvXranjan/ipl-20/tree/main/frozen` }, "The rules and the frozen model"), h("span", null, `, fingerprint ${c.id.slice(0, 12)}.`)),
+    n ? h("details", null, h("summary", null, "Every graded match"), table(["Match", "Winner", "Odds on the winner at the break", "This model", "Logistic regression"],
+      c.rows.slice().reverse().map(([id, date, a, b, won, p, , x, y]) => [h("a", { href: `match.html?id=${encodeURIComponent(id)}` }, `${a} v ${b}, ${day(date)}`), won, pct(p), f3(x), f3(y)])),
+      h("p", { class: "note" }, "The last two columns are each match's log loss. The break is the moment before the chase begins.")) : null));
+}
+
 (async () => {
 try {
   const { metrics } = await load("story.json"), COL = ["#c01f3a", "#0a7a72"], lab = ["First innings", "Chase"];
@@ -13,6 +38,8 @@ try {
   const nm = { sim: "Ball by ball (used here)", sim_free: "Ball by ball, no 60-match rule", logit: "Logistic regression", gbm: "Boosted trees", constant: "Constant guess" };
   $("#metrics").append(h("thead", null, h("tr", null, h("th", null, "Model"), h("th", null, "Phase"), ["Log loss", "Brier score", "Calibration gap", "Accuracy"].map(t => h("th", { class: "num" }, t)))),
     h("tbody", null, [0, 1].flatMap(i => Object.keys(nm).map(k => { const r = metrics[i][k]; return h("tr", null, h("td", null, k === "sim" ? h("b", null, nm[k]) : nm[k]), h("td", null, lab[i]), [r.logloss.toFixed(3), r.brier.toFixed(3), `${(r.ece * 100).toFixed(1)} pts`, `${Math.round(r.acc * 100)}%`].map(v => h("td", { class: "num" }, v))); }))));
+  const cards = await load("scorecard.json").catch(() => null);     // the rest of the page does not depend on it
+  part(() => $("#scorecard").append(...(cards ? cards.map(scorecard) : [h("p", { class: "note in" }, "The season scorecard could not be loaded. Please reload the page.")])));
   ok();
 } catch (e) { fail(e); }
 })();

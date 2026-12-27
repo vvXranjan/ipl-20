@@ -3,7 +3,7 @@
 Deliberately shares no code with pipeline/. Needs only the standard library:
     python3 tests/run.py
 """
-import html, json, os, re, statistics as st, unittest, zipfile
+import hashlib, html, json, os, re, statistics as st, unittest, zipfile
 from collections import Counter, defaultdict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -44,6 +44,33 @@ def full_first(y):
         if len(m["innings"]) > 1 and m["innings"][1].get("target", {}).get("overs", 20) != 20: continue
         out.append(sum(b["runs"]["total"] for o in m["innings"][0]["overs"] for b in o["deliveries"]))
     return out
+
+
+# SHA-256 of every frozen model. A frozen model never changes, so neither do these.
+FROZEN = {2027: "d4e735ee7a3170c0e4e408bccf2af5ae7b0408e9318b0ec177f847cad801ba25"}
+
+
+class Scorecard(unittest.TestCase):
+    def test_frozen_models_are_untouched(self):
+        folder = os.path.join(ROOT, "frozen"); self.assertEqual({f for f in os.listdir(folder) if f.endswith(".json")}, {f"{y}.json" for y in FROZEN})
+        for y, sha in FROZEN.items():
+            with open(os.path.join(folder, f"{y}.json"), "rb") as f: raw = f.read()
+            self.assertEqual(hashlib.sha256(raw).hexdigest(), sha); F = json.loads(raw)
+            self.assertEqual(F["season"], y); self.assertLess(F["through"], str(y)); self.assertLess(F["frozen"], str(y))
+
+    def test_every_eligible_match_is_graded(self):
+        cards = js("scorecard.json"); self.assertEqual([c["y"] for c in cards], sorted(FROZEN, reverse=True))
+        for c in cards:
+            ms = {k: m for k, m in RAW.items() if m["info"]["dates"][0].startswith(str(c["y"]))}
+            want = {k: m for k, m in ms.items() if m["info"]["outcome"].get("winner") and "method" not in m["info"]["outcome"] and sum(bool(i.get("overs")) for i in m["innings"][:2]) == 2}
+            self.assertEqual((c["played"], c["graded"], c["id"]), (len(ms), len(want), FROZEN[c["y"]])); self.assertEqual({r[0] for r in c["rows"]}, set(want))
+            self.assertEqual(c["done"], c["y"] in FINALS or c["y"] < YEARS[-1])
+            for r in c["rows"]:
+                self.assertEqual(META["teams"][r[4]], want[r[0]]["info"]["outcome"]["winner"]); self.assertTrue(0 < r[5] < 1)
+                self.assertEqual(r[6], sum(len(o["deliveries"]) for i in want[r[0]]["innings"][:2] for o in i["overs"]))
+            if want:                                                 # the headline is the average of the matches listed, ball by ball
+                for k, j in (("sim", 7), ("logit", 8)): self.assertAlmostEqual(sum(r[6] * r[j] for r in c["rows"]) / sum(r[6] for r in c["rows"]), c["score"][k]["all"], places=3)
+            self.assertEqual("lead" in c, len(want) >= 10)
 
 
 class Data(unittest.TestCase):

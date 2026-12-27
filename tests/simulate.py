@@ -27,7 +27,7 @@ with zipfile.ZipFile(archive, "a", zipfile.ZIP_DEFLATED) as z:
             text = json.dumps(m)
             if which == "middle": text = text.replace("Gujarat Titans", "Goa <b>Falcons</b>")
             z.writestr(f"{year}{i:05d}.json", text)
-for step in ("pipeline/train.py", "pipeline/build.py", "tests/run.py", "tests/security.py"):
+for step in ("pipeline/train.py", "pipeline/build.py", "tests/model_test.py", "tests/run.py", "tests/security.py"):
     print(f"--- {step}", flush=True)
     subprocess.run([sys.executable, step], cwd=out, check=True, stdout=None if "train" in step else subprocess.DEVNULL)
 with open(os.path.join(out, "site/data/meta.json"), encoding="utf-8") as f: print({k: v for k, v in json.load(f).items() if k != "teams"})

@@ -48,6 +48,10 @@ The model does not know who is batting, who has overs left, the pitch, the dew o
 [written down and committed first](experiments/player-skill.md), and on the 528 matches of 2019 to 2026 it did not help: log loss
 went from 0.523 to 0.526. The simpler model stayed.
 
+**Graded in public.** The model was [frozen on 27 December 2026](frozen/README.md), with its rules, before any ball of IPL 2027. Each
+2027 match with a normal result will grade it against two simpler models frozen the same day, on the
+[Model page](https://vvxranjan.github.io/ipl-20/model.html), whether the result is good or bad.
+
 ## Staying up to date
 
 Nothing on the site is tied to nineteen seasons. A scheduled GitHub Actions job checks Cricsheet every day, and four times
@@ -74,11 +78,13 @@ pipeline/fetch.py    gets and checks the newest archive
 pipeline/load.py     one row per delivery, franchise and venue names merged
 pipeline/ballsim.py  the win-probability model
 pipeline/model.py    baselines and evaluation metrics
+pipeline/freeze.py   stores the model before a season; scorecard.py grades it
 pipeline/train.py    rolling evaluation, then odds for every past ball
 pipeline/build.py    ratings, forecast and site/data
 pipeline/copy_text.py  sentences and headlines written from the data
 site/                the static site
 serve.py             small local server
+frozen/              the frozen model and the grading rules
 experiments/         ideas tested against a rule set in advance, kept or not
 tests/               the suites below
 ```

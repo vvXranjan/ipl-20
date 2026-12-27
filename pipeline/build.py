@@ -2,7 +2,7 @@
 import hashlib, json, os, pickle
 from collections import defaultdict
 import numpy as np
-import load as L, model as M, copy_text
+import load as L, model as M, copy_text, scorecard
 
 C = pickle.load(open(os.path.join(L.ROOT, "data", "cache.pkl"), "rb"))
 matches, D, names, wp, env = C["matches"], C["D"], C["names"], C["wp"], C["env"]
@@ -292,6 +292,7 @@ for y in DONE:
     if c: titles[TEAM_NAMES[F[c]]] += 1
 copy_text.render(copy_text.write(story, meta, dict(sr5=sr5, titles=titles, nameOf=TEAM_NAMES)), os.path.join(L.ROOT, "site"))
 dump("story.json", story)
+dump("scorecard.json", scorecard.cards(C, DONE))
 # Chase odds for the calculator: [season][overs gone][wickets down][runs needed], in steps of 0.4%.
 T = np.stack([C["final"].chase_table(s["first"]) for s in seasons])
 np.round(T * 250).astype(np.uint8).tofile(os.path.join(OUT, "chase.bin"))
