@@ -49,3 +49,36 @@ venue, blending with logistic regression. Knowing the batter and bowler does pre
 
 **A fault found on the way.** The first rebuild looked much worse than the live model. Rescaling its inputs had let the scoring-level effect
 run wild in 2015, when scores passed anything it had trained on. Those numbers were thrown away and everything was rerun.
+
+---
+
+# Result: it failed, so the live model stays
+
+The chosen design was scored once on the 415 matches of 2021 to 2026. Lower is better:
+
+| 2021 to 2026 | Live model | Chosen design | Change, 95% interval |
+|---|---|---|---|
+| Both innings | **0.5186** | 0.5321 | +0.0135 (+0.0014 to +0.0266) |
+| First innings | **0.6213** | 0.6326 | +0.0113 (-0.0018 to +0.0252) |
+| Chase | **0.4085** | 0.4243 | +0.0158 (+0.0015 to +0.0314) |
+
+All three rules failed, and here the interval lies wholly on the wrong side: the new design is worse, not merely unproven.
+
+**Where it went wrong.** Looking afterwards, at each layer on the check seasons:
+
+| Layer | Design seasons | Check seasons |
+|---|---|---|
+| Rebuilt engine alone | -0.0016 | -0.0016 |
+| + pace of the day | -0.0023 | +0.0023 |
+| + venue | -0.0054 | +0.0082 |
+| + form and home ground | -0.0133 | +0.0135 |
+
+The engine itself is sound: with no new information it matches the live model on both. Each added layer helped before 2021 and hurt after.
+Most of the damage is in 2024 and 2025, when scoring jumped. A plausible reason, not proven, is that venue habits learned over years stop applying
+when the way teams bat changes. Home ground also meant less in 2021 and 2022, when many matches were at shared venues.
+
+**What this says about the live model.** Its known advantage is real: the 60-match rule was added after seeing 2024 to 2026. Even so, several
+serious attempts have not beaten it, and with about 70 matches a season, differences this small are hard to prove at all. The seasons up to 2026
+have now been used up as a test. Only new matches can settle it, which is what the frozen 2027 model is for.
+
+Reproduce with `.venv/bin/python experiments/better_model/run.py` (about an hour).

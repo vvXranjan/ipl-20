@@ -48,6 +48,9 @@ The model does not know who is batting, who has overs left, the pitch, the dew o
 [written down and committed first](experiments/player-skill.md), and on the 528 matches of 2019 to 2026 it did not help: log loss
 went from 0.523 to 0.526. The simpler model stayed.
 
+A [larger rebuild](experiments/better-model.md) followed: an exact calculation for each match with venue, pace of the day, team form, home ground
+and players. The best version won on 2013 to 2020 (0.540 against 0.554), then lost its one check on 2021 to 2026 (0.532 against 0.519). It was dropped too.
+
 **Graded in public.** The model was [frozen on 27 December 2026](frozen/README.md), with its rules, before any ball of IPL 2027. Each
 2027 match with a normal result will grade it against two simpler models frozen the same day, on the
 [Model page](https://vvxranjan.github.io/ipl-20/model.html), whether the result is good or bad.

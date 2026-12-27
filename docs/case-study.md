@@ -35,7 +35,8 @@ In chases the lead is small but holds up when matches are resampled. In the firs
 1. **Fixing drift, and admitting the cost.** Scoring jumped after 2023 and the model fell behind. Tying it to the last 60 matches cut its chase
    calibration gap from 4.2 to 0.6 points. But the rule was added after seeing those seasons, so they no longer count as a clean test.
 2. **Dropping a good idea.** Adding batter and bowler skill seemed an obvious win. The pass mark was
-   [committed before the test](../experiments/player-skill.md). On 528 matches it went from 0.523 to 0.526, slightly worse, so it was left out.
+   [committed before the test](../experiments/player-skill.md). On 528 matches it went from 0.523 to 0.526, slightly worse, so it was left out. A
+   [bigger rebuild](../experiments/better-model.md) with venue, form and home ground won on older seasons, then clearly lost on recent ones. It was dropped as well.
 3. **Setting a test nobody can adjust.** The model was [frozen in December 2026](../frozen/README.md). IPL 2027 will grade it on the site, good or bad.
 
 ## Making it dependable

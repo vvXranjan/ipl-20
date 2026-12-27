@@ -4,3 +4,4 @@ __pycache__/
 .claude/
 data/raw/
 data/cache.pkl
+experiments/better_model/cache/
