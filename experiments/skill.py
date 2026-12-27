@@ -1,7 +1,7 @@
 """Batter and bowler skill, as it stood before each match, turned into inputs for the odds.
 
 Everything here looks backwards only: the inputs for a match are built before that match is added to the ratings.
-The design and the test it has to pass are in docs/experiments/player-skill.md.
+The design and the test it has to pass are in experiments/player-skill.md.
 """
 from collections import defaultdict
 from datetime import date

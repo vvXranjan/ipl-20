@@ -44,6 +44,10 @@ Each season from 2013 to 2026 was predicted using only earlier seasons (884 matc
 The 60-match rule was added after seeing 2024 to 2026 results, so those seasons are not a clean test; IPL 2027 will be.
 The model does not know who is batting, who has overs left, the pitch, the dew or team strength. D/L matches have no odds.
 
+**What was tried and dropped.** Adding batter and bowler skill sounds like an obvious win. The pass mark was
+[written down and committed first](experiments/player-skill.md), and on the 528 matches of 2019 to 2026 it did not help: log loss
+went from 0.523 to 0.526. The simpler model stayed.
+
 ## Staying up to date
 
 Nothing on the site is tied to nineteen seasons. A scheduled GitHub Actions job checks Cricsheet every day, and four times
@@ -75,6 +79,7 @@ pipeline/build.py    ratings, forecast and site/data
 pipeline/copy_text.py  sentences and headlines written from the data
 site/                the static site
 serve.py             small local server
+experiments/         ideas tested against a rule set in advance, kept or not
 tests/               the suites below
 ```
 
