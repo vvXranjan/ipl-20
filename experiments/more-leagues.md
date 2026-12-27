@@ -28,3 +28,26 @@ The IPL seasons have been seen before, so rule 2 is a safety check and not proof
 live method with more data, is the candidate, and it must pass rule 2 with the 95% interval on all tested IPL seasons entirely below zero.
 
 IPL 2027 stays the final judge. The frozen model for it does not change.
+
+---
+
+# The design chosen on other leagues, 2014 to 2021
+
+Committed before any fresh match or any IPL result was scored. 2,759 matches, log loss over both innings, lower is better.
+
+| Design | Log loss | Change from base, 95% interval |
+|---|---|---|
+| Base: the live method, all leagues | 0.5228 | |
+| + pace of the day | 0.5210 | -0.0018 (-0.0039 to +0.0002) |
+| + venue | 0.5202 | -0.0026 (-0.0055 to +0.0001) |
+| + players | 0.5125 | -0.0103 (-0.0141 to -0.0066) |
+| **+ form: chosen** | **0.5100** | **-0.0128 (-0.0175 to -0.0080)** |
+| + home ground | 0.5114 | -0.0114 (-0.0162 to -0.0067) |
+
+**Settings** are those of the last experiment, unchanged: ratings, line-ups, pace and Elo form. Home ground is left out because it made things worse.
+
+**A caution, written before the check.** Much of the gain comes from the Syed Mushtaq Ali Trophy (-0.0410), where strong and weak state sides meet.
+In most other leagues it is smaller and uncertain, and in the Big Bash there was none. IPL teams are evenly matched, so expect less there.
+
+**The engine was checked** against 20,000 simulated chases from each of three positions (largest gap 0.006), and its base forecasts for IPL 2013 and
+2017 track the IPL-only engine closely (correlation 0.999).

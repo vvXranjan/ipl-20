@@ -6,3 +6,4 @@ data/raw/
 data/cache.pkl
 experiments/better_model/cache/
 data/leagues/
+experiments/more_leagues/cache/
