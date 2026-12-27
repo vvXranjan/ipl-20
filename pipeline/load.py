@@ -82,6 +82,7 @@ def load():
             result=out.get("result"), by=out.get("by", {}), dls="method" in out,
             pom=(i.get("player_of_match") or [None])[0],
             max_balls=max_balls, target=target.get("runs"), scores=[],
+            players={t: [reg[p] for p in i["players"][t]] for t in teams},
         )
         for inn_no, inn in enumerate(inns[:2]):
             if not inn.get("overs"): continue
@@ -98,7 +99,7 @@ def load():
                     w = kinds[0] if kinds else None
                     if w: names[reg[w["player_out"]]] = w["player_out"]
                     rows.append(dict(
-                        m=mi, inn=inn_no, over=o["over"], bat=reg[b["batter"]], bowl=reg[b["bowler"]],
+                        m=mi, inn=inn_no, over=o["over"], bat=reg[b["batter"]], bowl=reg[b["bowler"]], non=reg[b["non_striker"]],
                         r=b["runs"]["batter"], tot=b["runs"]["total"], wide=wide, nb=nb,
                         byes=ex.get("byes", 0) + ex.get("legbyes", 0) + ex.get("penalty", 0),
                         boundary=not b["runs"].get("non_boundary", False),
