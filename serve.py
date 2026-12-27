@@ -37,6 +37,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
+    request_queue_size = 128                   # the default of 5 drops connections in a burst
     allow_reuse_address = os.name != "nt"      # on Windows this would let two servers share a port
 
     def handle_error(self, request, address):  # a browser closing early is not an error

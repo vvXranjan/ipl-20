@@ -88,7 +88,7 @@ Every push runs these on GitHub Actions, and the site can deploy only if all of 
 | `tests/browser.py` | Chromium and Firefox on Linux and Windows, Edge on Windows, WebKit (Safari's engine) on Linux |
 | CodeQL | Static security analysis of the JavaScript, Python and workflow files |
 
-A separate workflow repeats the data, security and WebKit checks on a Mac. It does not block publishing, because GitHub's Mac
+A separate workflow can repeat the data, security and WebKit checks on a Mac. It is started by hand, because GitHub's Mac
 machines are not always available.
 
 The browser suite covers six screen sizes, emulated iPhones, iPads and Android devices, every team, all ties, washouts and

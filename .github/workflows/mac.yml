@@ -1,9 +1,8 @@
-# The same checks on a Mac. Kept apart from CI because GitHub's Mac machines can be unavailable for
+# The same checks on a Mac. Started by hand and kept apart from CI because GitHub's Mac machines can be unavailable for
 # long periods, and that should not stop the site from being published.
 name: Mac
 on:
-  push: { branches: [main] }
-  workflow_dispatch:
+  workflow_dispatch:      # run by hand from the Actions tab
 permissions:
   contents: read
 concurrency:
